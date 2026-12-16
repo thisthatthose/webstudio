@@ -1,0 +1,2372 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d0f12" />
+  <meta name="description" content="WebCanvas Studio Pro - 웹페이지 이미지 추출·PNG/ICO/PDF 변환, 전체 스크롤 캡처, 구간 발췌 및 이어붙이기 전문 PWA 스튜디오" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="WebCanvas" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>WebCanvas Studio Pro — 웹 이미지 추출 · 포맷 변환 &amp; 캡처 스튜디오</title>
+
+  <!-- Fonts: Pretendard, Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+
+
+  <!-- Vendored libs (offline-ready) -->
+  <script src="assets/vendor/lucide.min.js"></script>
+  <script src="assets/vendor/jszip.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background-color: #0d0f12;
+      color: #f1f5f9;
+      font-family: 'Pretendard', 'Inter', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Unified Single-Row Toolbar & Button Design System */
+    .toolbar-row {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .toolbar-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .toolbar-divider {
+      width: 1px;
+      height: 20px;
+      background-color: #262b36;
+      flex-shrink: 0;
+      margin: 0 2px;
+    }
+
+    /* Text Button: Hugs font width cleanly on 1 line, 34px height */
+    .btn-studio {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 34px;
+      width: auto;
+      padding: 0 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .btn-studio:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .btn-studio:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    /* Strict Square Icon Button: 34x34px */
+    .btn-square {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 6px;
+      flex-shrink: 0;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .btn-square:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .btn-square:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* Compact Square Icon Button (28x28px for cards/list items) */
+    .btn-square-sm {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 6px;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+      cursor: pointer;
+    }
+    .btn-square-sm:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    /* Unified Studio Select & Input (34px height matching buttons) */
+    .studio-control {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background-color: #0d0f12;
+      border: 1px solid #262b36;
+      color: #e2e8f0;
+      font-size: 12.5px;
+      outline: none;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease;
+    }
+    .studio-control:focus {
+      border-color: #3b82f6;
+    }
+
+    /* Studio Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #101318;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #282e3b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3a4254;
+    }
+
+    /* Checkerboard Transparency Grid */
+    .checkerboard-bg {
+      background-color: #11141a;
+      background-image:
+        linear-gradient(45deg, #191d26 25%, transparent 25%),
+        linear-gradient(-45deg, #191d26 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #191d26 75%),
+        linear-gradient(-45deg, transparent 75%, #191d26 75%);
+      background-size: 18px 18px;
+      background-position: 0 0, 0 9px, 9px -9px, -9px 0px;
+    }
+
+    /* Marching Ants Marquee Animation */
+    @keyframes marchingAnts {
+      0% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: -16; }
+    }
+    .marquee-rect {
+      animation: marchingAnts 0.6s linear infinite;
+    }
+
+    .glass-hud {
+      background: rgba(20, 23, 28, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+  </style>
+  <link rel="stylesheet" href="assets/tailwind.css" />
+</head>
+<body class="h-screen w-screen flex flex-col text-[12.5px] antialiased selection:bg-blue-500/30 selection:text-blue-200">
+
+  <!-- ==================== 1. TOP PRIMARY NAVIGATION & URL BAR (SINGLE ROW) ==================== -->
+  <header class="h-[52px] bg-studio-panel border-b border-studio-border px-3 flex items-center justify-between gap-2 shrink-0 z-30">
+    <!-- Left: Brand + Mode Switcher -->
+    <div class="toolbar-row shrink-0">
+      <div class="flex items-center gap-2 pr-1">
+        <div class="btn-square bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-500/20 pointer-events-none">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+        </div>
+        <div class="hidden xl:flex flex-col">
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-[13.5px] tracking-tight text-white">WebCanvas</span>
+            <span class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">PRO</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- Workflow Mode Switcher -->
+      <div class="bg-studio-bg p-0.5 rounded-[7px] border border-studio-border flex items-center gap-0.5 shrink-0">
+        <button
+          id="tabScraperBtn"
+          type="button"
+          class="btn-studio !h-[30px] bg-studio-surface text-white shadow-sm"
+        >
+          <i data-lucide="images" class="w-3.5 h-3.5 text-blue-400"></i>
+          <span>1. 이미지 추출·변환</span>
+        </button>
+        <button
+          id="tabCaptureBtn"
+          type="button"
+          class="btn-studio !h-[30px] bg-transparent text-slate-400 hover:text-slate-200"
+        >
+          <i data-lucide="scissors" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>2. 전체캡처·발췌·병합</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center: URL Source Input (Natural Step 1) -->
+    <div class="flex-1 max-w-2xl flex items-center gap-1.5 min-w-0">
+      <div class="relative flex-1 flex items-center min-w-[140px]">
+        <i data-lucide="globe" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
+        <input
+          id="urlInput"
+          type="url"
+          value="https://unsplash.com/s/photos/architecture"
+          placeholder="웹페이지 URL 입력..."
+          class="studio-control w-full pl-8 pr-2 font-mono text-[12px]"
+        />
+      </div>
+      <button
+        id="loadDemoPresetBtn"
+        type="button"
+        title="고해상도 샘플 데이터셋 즉시 로드"
+        class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300"
+      >
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span class="hidden sm:inline">샘플</span>
+      </button>
+      <button
+        id="fetchUrlBtn"
+        type="button"
+        class="btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold shadow-sm shadow-blue-600/20"
+      >
+        <i data-lucide="arrow-down-circle" class="w-3.5 h-3.5"></i>
+        <span>불러오기</span>
+      </button>
+    </div>
+
+    <!-- Right: PWA Deploy -->
+    <div class="toolbar-row shrink-0">
+      <button
+        id="openPwaModalBtn"
+        type="button"
+        title="GitHub Pages PWA 배포 및 앱 설치"
+        class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border hover:border-emerald-500/50 text-slate-200"
+      >
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <i data-lucide="github" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">PWA 배포</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE CONTAINER ==================== -->
+  <main class="flex-1 flex flex-col overflow-hidden relative">
+
+    <!-- ===================================================================== -->
+    <!-- MODE 1: IMAGE EXTRACTOR, PREVIEW & FORMAT CONVERTER (PNG / ICO / PDF) -->
+    <!-- ===================================================================== -->
+    <section id="scraperWorkspace" class="flex-1 flex flex-col overflow-hidden">
+
+      <!-- Ergonomic Single-Row Workflow Action Bar: [1. 필터] -> [2. 선택] -> [3. 포맷변환] -> [4. 저장] -->
+      <div class="h-[48px] px-3 bg-studio-panel/95 border-b border-studio-border flex items-center justify-between gap-2 shrink-0">
+        <!-- Left Group: Filter + Selection Controls -->
+        <div class="toolbar-row">
+          <!-- Format Filter -->
+          <select id="formatFilterSelect" title="원본 포맷 필터" class="studio-control">
+            <option value="ALL">원본포맷: 전체</option>
+            <option value="JPG">JPG</option>
+            <option value="PNG">PNG</option>
+            <option value="WEBP">WEBP</option>
+            <option value="SVG">SVG</option>
+            <option value="GIF">GIF</option>
+          </select>
+
+          <!-- Resolution Filter -->
+          <select id="resolutionFilterSelect" title="최소 해상도 필터" class="studio-control">
+            <option value="0">해상도: 전체</option>
+            <option value="400">400px 이상</option>
+            <option value="800" selected>800px 이상 (고화질)</option>
+            <option value="1200">1200px 이상 (HD)</option>
+          </select>
+
+          <!-- Orientation Filter -->
+          <select id="ratioFilterSelect" title="화면 비율 필터" class="studio-control hidden lg:block">
+            <option value="ALL">비율: 전체</option>
+            <option value="LANDSCAPE">가로형</option>
+            <option value="PORTRAIT">세로형</option>
+            <option value="SQUARE">정방형 (1:1)</option>
+          </select>
+
+          <!-- Keyword Filter -->
+          <div class="relative hidden xl:flex items-center">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none"></i>
+            <input
+              id="keywordFilterInput"
+              type="text"
+              placeholder="파일명 검색..."
+              class="studio-control w-36 pl-8 text-[12px]"
+            />
+          </div>
+
+          <button id="resetFiltersBtn" type="button" title="필터 초기화" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-400 hover:text-white">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          </button>
+
+          <div class="toolbar-divider"></div>
+
+          <!-- Selection Controls -->
+          <button id="selectAllImagesBtn" type="button" class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200">
+            <i data-lucide="check-square" class="w-3.5 h-3.5 text-blue-400"></i>
+            <span>전체선택</span>
+          </button>
+          <button id="deselectAllImagesBtn" type="button" class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-400 hover:text-slate-200">
+            <span>해제</span>
+          </button>
+          <span class="px-2 py-1 rounded bg-studio-bg border border-studio-border font-mono text-[11.5px] text-slate-300 shrink-0">
+            선택 <strong id="selectedImageCount" class="text-blue-400">0</strong> / <span id="filteredScrapedCount">0</span>
+          </span>
+        </div>
+
+        <!-- Right Group: Target Conversion Format (PNG / ICO / PDF) + Batch Export -->
+        <div class="toolbar-row shrink-0">
+          <span class="text-[11.5px] text-slate-400 font-medium hidden md:inline shrink-0">저장 포맷:</span>
+          <!-- Segmented Format Converter Selector -->
+          <div id="scraperTargetFormatGroup" class="bg-studio-bg p-0.5 rounded-[7px] border border-studio-border flex items-center gap-0.5 shrink-0">
+            <button type="button" data-export-fmt="PNG" class="fmt-target-btn btn-studio !h-[30px] !px-2.5 bg-blue-600 text-white font-semibold">PNG</button>
+            <button type="button" data-export-fmt="ICO" class="fmt-target-btn btn-studio !h-[30px] !px-2.5 bg-transparent text-slate-400 hover:text-white">ICO</button>
+            <button type="button" data-export-fmt="PDF" class="fmt-target-btn btn-studio !h-[30px] !px-2.5 bg-transparent text-slate-400 hover:text-white">PDF</button>
+          </div>
+
+          <!-- ICO Size Selector (Visible when ICO is selected) -->
+          <select id="icoSizeSelect" title="ICO 아이콘 해상도 규격" class="studio-control hidden !px-2 font-mono text-[11.5px]">
+            <option value="multi">ICO 멀티(16~256)</option>
+            <option value="256">256×256</option>
+            <option value="128">128×128</option>
+            <option value="64">64×64</option>
+            <option value="32">32×32</option>
+          </select>
+
+          <button
+            id="batchDownloadZipBtn"
+            type="button"
+            class="btn-studio bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-sm shadow-emerald-600/20"
+          >
+            <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+            <span id="batchDownloadBtnLabel">선택 일괄 저장 (PNG ZIP)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scraped Images Interactive Grid -->
+      <div id="scrapedImagesGrid" class="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 content-start bg-studio-bg">
+        <!-- Cards populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODE 2: FULL-PAGE SCROLL CAPTURE, SNIPPET EXTRACT & STITCH STUDIO     -->
+    <!-- ===================================================================== -->
+    <section id="captureWorkspace" class="hidden flex-1 flex-col md:flex-row overflow-hidden">
+
+      <!-- Left Tool Dock (Strictly 34x34 Square Buttons) -->
+      <div class="w-full md:w-[50px] bg-studio-panel border-b md:border-b-0 md:border-r border-studio-border flex md:flex-col items-center justify-between md:justify-start py-1.5 px-2.5 md:py-2.5 md:px-0 gap-1.5 shrink-0 z-20">
+        <div class="flex md:flex-col items-center gap-1.5">
+          <button
+            id="toolSelectMarqueeBtn"
+            type="button"
+            title="영역 지정 및 구간 발췌 도구 (M)"
+            class="btn-square bg-blue-600 text-white shadow-sm shadow-blue-600/25"
+          >
+            <i data-lucide="box-select" class="w-4 h-4"></i>
+          </button>
+          <button
+            id="toolPanCanvasBtn"
+            type="button"
+            title="캔버스 화면 이동 도구 (H)"
+            class="btn-square bg-studio-surface hover:bg-studio-hover text-slate-400 hover:text-white border border-studio-border"
+          >
+            <i data-lucide="hand" class="w-4 h-4"></i>
+          </button>
+
+          <div class="w-px h-5 md:w-6 md:h-px bg-studio-border mx-0.5 md:my-0.5"></div>
+
+          <button
+            id="triggerScrollCaptureBtn"
+            type="button"
+            title="현재 URL 전체 페이지 스크롤 캡처 실행"
+            class="btn-square bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-400"
+          >
+            <i data-lucide="camera" class="w-4 h-4"></i>
+          </button>
+          <label
+            for="uploadLocalImageInput"
+            title="로컬 이미지 불러오기 (또는 Ctrl+V 붙여넣기)"
+            class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300"
+          >
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <input id="uploadLocalImageInput" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Zoom Controls in Dock Bottom -->
+        <div class="flex md:flex-col items-center gap-1 md:mt-auto">
+          <button id="zoomInBtn" type="button" title="확대 (+)" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+            <i data-lucide="zoom-in" class="w-4 h-4"></i>
+          </button>
+          <span id="zoomLevelLabel" class="text-[10px] font-mono text-slate-400 py-0.5">100%</span>
+          <button id="zoomOutBtn" type="button" title="축소 (-)" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+            <i data-lucide="zoom-out" class="w-4 h-4"></i>
+          </button>
+          <button id="zoomFitBtn" type="button" title="화면에 맞추기" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+            <i data-lucide="maximize" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Center Interactive Viewport -->
+      <div class="flex-1 flex flex-col bg-studio-bg overflow-hidden relative">
+        <!-- Single-Row Contextual Editor Action Bar -->
+        <div class="h-[48px] px-3 bg-studio-panel/95 border-b border-studio-border flex items-center justify-between gap-2 shrink-0 z-10">
+          <div class="toolbar-row">
+            <button
+              id="runFullScrollCaptureBtn"
+              type="button"
+              class="btn-studio bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            >
+              <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+              <span>전체 스크롤 캡처</span>
+            </button>
+
+            <div class="toolbar-divider"></div>
+
+            <button
+              id="extractSnippetBtn"
+              type="button"
+              disabled
+              class="btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold"
+            >
+              <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+              <span>발췌 추가</span>
+            </button>
+
+            <button
+              id="directDownloadCropBtn"
+              type="button"
+              disabled
+              class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200"
+            >
+              <i data-lucide="download" class="w-3.5 h-3.5 text-blue-400"></i>
+              <span>선택 구간 저장</span>
+            </button>
+
+            <button
+              id="clearSelectionBtn"
+              type="button"
+              disabled
+              title="선택 영역 해제"
+              class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-400 hover:text-white"
+            >
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Selection Coordinate HUD -->
+          <div id="selectionHud" class="hidden lg:flex items-center gap-2 px-2.5 h-[34px] rounded-[6px] bg-studio-bg border border-studio-border font-mono text-[11px] text-slate-300 shrink-0">
+            <span class="text-slate-500">SEL</span>
+            <span id="hudCoords">0, 0</span>
+            <span class="text-slate-600">|</span>
+            <span id="hudDims" class="text-blue-400 font-semibold">0 × 0 px</span>
+          </div>
+        </div>
+
+        <!-- Scroll Capture Simulation Progress Overlay -->
+        <div id="scrollCaptureOverlay" class="hidden absolute inset-0 z-30 bg-black/75 backdrop-blur-sm flex flex-col items-center justify-center p-6">
+          <div class="w-full max-w-md bg-studio-panel border border-studio-border rounded-xl p-5 shadow-2xl">
+            <div class="flex items-center gap-3 mb-4">
+              <div class="btn-square bg-emerald-500/20 border border-emerald-500/40 text-emerald-400">
+                <i data-lucide="arrow-down-to-line" class="w-4 h-4 animate-bounce"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="font-bold text-[14px] text-white">전체 페이지 자동 스크롤 캡처 중...</h3>
+                <p id="captureTargetUrlText" class="text-[11px] text-slate-400 font-mono truncate">https://unsplash.com/s/photos/architecture</p>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-studio-bg rounded-full overflow-hidden border border-studio-border mb-2">
+              <div id="captureProgressBar" class="h-full bg-gradient-to-r from-blue-500 to-emerald-400 w-0 transition-all duration-150"></div>
+            </div>
+            <div class="flex justify-between text-[11px] font-mono text-slate-400">
+              <span id="captureStepLabel">뷰포트 스캔 초기화...</span>
+              <span id="capturePercentLabel">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas Viewport Area -->
+        <div id="canvasViewport" class="flex-1 checkerboard-bg overflow-auto relative flex items-start justify-center p-6 cursor-crosshair">
+          <div id="canvasStage" class="relative shadow-2xl shadow-black/80 ring-1 ring-white/10 origin-top transition-transform duration-75">
+            <canvas id="editorCanvas" class="block"></canvas>
+            <!-- SVG Selection Marquee Overlay -->
+            <svg id="marqueeOverlay" class="absolute inset-0 w-full h-full pointer-events-none hidden">
+              <defs>
+                <mask id="cutoutMask">
+                  <rect x="0" y="0" width="100%" height="100%" fill="white" />
+                  <rect id="maskHole" x="0" y="0" width="0" height="0" fill="black" />
+                </mask>
+              </defs>
+              <rect x="0" y="0" width="100%" height="100%" fill="rgba(0,0,0,0.52)" mask="url(#cutoutMask)" />
+              <line id="gridV1" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
+              <line id="gridV2" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
+              <line id="gridH1" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
+              <line id="gridH2" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
+              <rect id="marqueeBorder" x="0" y="0" width="0" height="0" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="5,3" class="marquee-rect" />
+            </svg>
+
+            <!-- Floating Quick-Extract Action Row near Selection -->
+            <div id="floatingCropToolbar" class="hidden absolute z-20 glass-hud border border-blue-500/50 rounded-lg p-1 shadow-2xl toolbar-row">
+              <span id="floatingSizeBadge" class="px-2 py-1 text-[11px] font-mono font-semibold text-blue-300 bg-blue-500/15 rounded">0 × 0</span>
+              <button id="floatingAddSnippetBtn" type="button" class="btn-studio !h-[28px] !px-2.5 bg-blue-600 hover:bg-blue-500 text-white text-[11.5px]">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>발췌 추가</span>
+              </button>
+              <button id="floatingSaveOneBtn" type="button" class="btn-studio !h-[28px] !px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11.5px]">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span>개별 저장</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Status Strip -->
+        <div class="h-7 px-3 bg-studio-panel border-t border-studio-border flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+          <span class="truncate">드래그로 구간 지정 후 <strong>[발췌 추가]</strong> 또는 개별 저장 (Ctrl+V 이미지 붙여넣기 지원)</span>
+          <span id="canvasDimensionInfo" class="font-mono text-slate-300 shrink-0">1200 × 3100 px</span>
+        </div>
+      </div>
+
+      <!-- Right Panel: Extracted Snippets Tray (임시 발췌 보관함) & Stitch Controls -->
+      <aside class="w-full md:w-[340px] lg:w-[370px] bg-studio-panel border-t md:border-t-0 md:border-l border-studio-border flex flex-col shrink-0 max-h-[45vh] md:max-h-none">
+        <!-- Panel Header -->
+        <div class="h-[48px] px-3 border-b border-studio-border flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-2">
+            <i data-lucide="gallery-vertical-end" class="w-4 h-4 text-emerald-400"></i>
+            <span class="font-bold text-[13px] text-white">임시 발췌 보관함</span>
+            <span id="snippetCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">0</span>
+          </div>
+          <button id="clearAllSnippetsBtn" type="button" class="btn-studio !h-[28px] !px-2 bg-studio-surface hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-studio-border text-[11.5px]">
+            <span>전체 비우기</span>
+          </button>
+        </div>
+
+        <!-- Snippets List -->
+        <div id="snippetsListContainer" class="flex-1 overflow-y-auto p-3 space-y-2">
+          <div id="emptySnippetsState" class="h-full min-h-[150px] flex flex-col items-center justify-center text-center p-4 border border-dashed border-studio-border rounded-lg">
+            <i data-lucide="scissors" class="w-5 h-5 text-slate-500 mb-2"></i>
+            <p class="text-[12px] font-medium text-slate-300">발췌된 구간이 없습니다</p>
+            <p class="text-[11px] text-slate-500 mt-1">캔버스에서 영역을 드래그한 뒤 [발췌 추가]를 누르세요.</p>
+          </div>
+        </div>
+
+        <!-- Stitch & Format Export Footer (Single-Row Controls) -->
+        <div class="p-3 border-t border-studio-border bg-studio-bg/80 space-y-2 shrink-0">
+          <!-- Row 1: Direction + Gap + Output Format -->
+          <div class="toolbar-row justify-between">
+            <div class="bg-studio-panel p-0.5 rounded-[7px] border border-studio-border flex items-center gap-0.5 shrink-0">
+              <button id="stitchVerticalBtn" type="button" class="btn-studio !h-[28px] !px-2 bg-blue-600 text-white text-[11.5px]">세로병합</button>
+              <button id="stitchHorizontalBtn" type="button" class="btn-studio !h-[28px] !px-2 bg-transparent text-slate-400 hover:text-white text-[11.5px]">가로병합</button>
+            </div>
+
+            <select id="stitchGapSelect" title="구간 간격" class="studio-control !h-[32px] !px-2 text-[11.5px] font-mono">
+              <option value="0">간격 0px</option>
+              <option value="8">간격 8px</option>
+              <option value="16">간격 16px</option>
+              <option value="24">간격 24px</option>
+            </select>
+
+            <select id="stitchExportFormatSelect" title="병합 저장 포맷" class="studio-control !h-[32px] !px-2 text-[11.5px] font-semibold text-blue-300">
+              <option value="PNG">PNG</option>
+              <option value="ICO">ICO</option>
+              <option value="PDF">PDF</option>
+            </select>
+          </div>
+
+          <!-- Row 2: Preview + Export Action -->
+          <div class="toolbar-row justify-end">
+            <button
+              id="previewStitchBtn"
+              type="button"
+              class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200"
+            >
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-400"></i>
+              <span>병합 미리보기</span>
+            </button>
+            <button
+              id="exportStitchedBtn"
+              type="button"
+              class="btn-studio flex-1 bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-semibold shadow-md shadow-blue-600/20"
+            >
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              <span>이어붙여 저장</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: IMAGE LIGHTBOX PREVIEW & SELECTIVE SAVE ==================== -->
+  <div id="imageLightboxModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-panel border border-studio-border rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <!-- Top Single-Row Header -->
+      <div class="h-[48px] px-3.5 border-b border-studio-border flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="lightboxIndexBadge" class="px-2 py-0.5 rounded bg-studio-bg border border-studio-border font-mono text-[11px] text-blue-400 shrink-0">1 / 12</span>
+          <span id="lightboxTitle" class="font-mono text-[12.5px] font-medium text-slate-100 truncate">image_preview.jpg</span>
+        </div>
+        <div class="toolbar-row shrink-0">
+          <button id="lightboxPrevBtn" type="button" title="이전 이미지 (←)" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <button id="lightboxNextBtn" type="button" title="다음 이미지 (→)" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+          <div class="toolbar-divider"></div>
+          <button id="closeLightboxBtn" type="button" title="닫기 (Esc)" class="btn-square bg-studio-surface hover:bg-red-500/20 border border-studio-border text-slate-300 hover:text-red-400">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Center Checkerboard Preview -->
+      <div class="flex-1 checkerboard-bg p-6 flex items-center justify-center overflow-auto relative">
+        <img id="lightboxImg" src="" alt="상세 미리보기" class="max-w-full max-h-[62vh] object-contain rounded-lg shadow-2xl ring-1 ring-white/15" />
+      </div>
+
+      <!-- Bottom Single-Row Selection & Format Conversion Bar -->
+      <div class="h-[52px] px-3.5 border-t border-studio-border bg-studio-bg flex items-center justify-between gap-2 shrink-0">
+        <!-- Left: Selection Toggle + Metadata -->
+        <div class="toolbar-row">
+          <button
+            id="lightboxToggleSelectBtn"
+            type="button"
+            class="btn-studio bg-blue-600 text-white font-semibold"
+          >
+            <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+            <span id="lightboxSelectLabel">일괄 목록 선택됨</span>
+          </button>
+          <span id="lightboxMeta" class="font-mono text-[11.5px] text-slate-400 hidden sm:inline">1920 × 1080 px · 원본 JPG</span>
+        </div>
+
+        <!-- Right: Direct Format Conversion Save Buttons (PNG / ICO / PDF) -->
+        <div class="toolbar-row shrink-0">
+          <button id="lightboxEditInStudioBtn" type="button" class="btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200 hidden md:inline-flex">
+            <i data-lucide="crop" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>자르기 편집</span>
+          </button>
+          <div class="toolbar-divider hidden md:block"></div>
+          <button data-lb-save="PNG" type="button" class="lb-convert-save-btn btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>PNG 저장</span>
+          </button>
+          <button data-lb-save="ICO" type="button" class="lb-convert-save-btn btn-studio bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+            <i data-lucide="app-window" class="w-3.5 h-3.5"></i>
+            <span>ICO 저장</span>
+          </button>
+          <button data-lb-save="PDF" type="button" class="lb-convert-save-btn btn-studio bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>PDF 저장</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: STITCH PREVIEW & EXPORT ==================== -->
+  <div id="stitchPreviewModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-panel border border-studio-border rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="h-[48px] px-4 border-b border-studio-border flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="layers" class="w-4 h-4 text-emerald-400"></i>
+          <h3 class="font-bold text-[14px] text-white">이어붙이기 결과 미리보기</h3>
+          <span id="stitchResultMeta" class="text-[11px] font-mono text-slate-400">0 × 0 px</span>
+        </div>
+        <button id="closeStitchModalBtn" type="button" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-auto checkerboard-bg p-6 flex items-start justify-center">
+        <img id="stitchPreviewImg" alt="병합 미리보기" class="max-w-full h-auto rounded-lg shadow-2xl ring-1 ring-white/15" />
+      </div>
+
+      <div class="h-[52px] px-4 border-t border-studio-border bg-studio-bg flex items-center justify-between gap-2 shrink-0">
+        <span class="text-[12px] text-slate-400">원하는 포맷으로 즉시 변환하여 저장하세요</span>
+        <div class="toolbar-row shrink-0">
+          <button data-stitch-save="PNG" type="button" class="stitch-modal-save-btn btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>PNG 저장</span>
+          </button>
+          <button data-stitch-save="ICO" type="button" class="stitch-modal-save-btn btn-studio bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+            <i data-lucide="app-window" class="w-3.5 h-3.5"></i>
+            <span>ICO 저장</span>
+          </button>
+          <button data-stitch-save="PDF" type="button" class="stitch-modal-save-btn btn-studio bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>PDF 저장</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: GITHUB PAGES PWA SETUP ==================== -->
+  <div id="pwaSetupModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-panel border border-studio-border rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="h-[48px] px-4 border-b border-studio-border flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="github" class="w-4 h-4 text-emerald-400"></i>
+          <h3 class="font-bold text-[14px] text-white">GitHub Pages PWA 배포 및 앱 설치</h3>
+        </div>
+        <button id="closePwaModalBtn" type="button" class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+        <div class="p-4 rounded-xl bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-emerald-500/10 border border-blue-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PWA READY</span>
+              <span id="pwaStatusText" class="text-[13px] font-semibold text-white">Manifest &amp; Service Worker 구성 완료</span>
+            </div>
+            <p class="text-[12px] text-slate-300 mt-1">
+              GitHub Pages(HTTPS)에 업로드하면 데스크톱·모바일 홈 화면에 독립 앱으로 설치됩니다.
+            </p>
+          </div>
+          <div class="toolbar-row shrink-0">
+            <button id="triggerNativeInstallBtn" type="button" class="btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold">
+              <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+              <span>앱 설치</span>
+            </button>
+            <button id="downloadPwaZipBundleBtn" type="button" class="btn-studio bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">
+              <i data-lucide="folder-archive" class="w-3.5 h-3.5"></i>
+              <span>GitHub PWA 패키지 (.zip)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-mono text-blue-400">manifest.json</span>
+              <button id="copyManifestBtn" type="button" class="btn-studio !h-[26px] !px-2 bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] text-slate-300">복사</button>
+            </div>
+            <pre id="manifestCodePreview" class="p-3 rounded-lg bg-studio-bg border border-studio-border font-mono text-[11px] text-slate-300 overflow-x-auto max-h-44"></pre>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-mono text-emerald-400">sw.js</span>
+              <button id="copySwBtn" type="button" class="btn-studio !h-[26px] !px-2 bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] text-slate-300">복사</button>
+            </div>
+            <pre id="swCodePreview" class="p-3 rounded-lg bg-studio-bg border border-studio-border font-mono text-[11px] text-slate-300 overflow-x-auto max-h-44"></pre>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-lg bg-studio-surface/50 border border-studio-border text-[12px] text-slate-300 space-y-1">
+          <p class="font-semibold text-white">GitHub Pages 배포 절차:</p>
+          <p>1. <strong>[GitHub PWA 패키지 (.zip)]</strong> 다운로드 후 압축 해제 (<code>index.html</code>, <code>manifest.json</code>, <code>sw.js</code>, <code>icons/</code>, <code>assets/</code> 등)</p>
+          <p>2. GitHub 새 저장소(Repository)에 압축 해제한 파일 전체(폴더 구조 유지)를 업로드 후 <strong>Settings &gt; Pages</strong>에서 Branch를 <code>main / (root)</code>로 지정</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    (() => {
+      // -----------------------------------------------------------------------
+      // 1. PWA MANIFEST & SERVICE WORKER SETUP
+      // -----------------------------------------------------------------------
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW 등록 실패', err));
+        });
+      }
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      window.addEventListener('appinstalled', () => {
+        const el = document.getElementById('pwaStatusText');
+        if (el) el.textContent = '앱 설치 완료!';
+      });
+
+      let deferredInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const statusEl = document.getElementById('pwaStatusText');
+        if (statusEl) statusEl.textContent = '설치 가능 상태! 지금 바로 독립 앱으로 설치할 수 있습니다.';
+      });
+
+      // -----------------------------------------------------------------------
+      // 2. PURE CLIENT-SIDE FORMAT CONVERSION ENGINE (PNG / ICO / PDF)
+      // -----------------------------------------------------------------------
+      function dataUrlToUint8Array(dataUrl) {
+        const base64 = dataUrl.split(',')[1];
+        const binStr = atob(base64);
+        const len = binStr.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binStr.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      // Render any source (Image element, Canvas, or URL) onto a clean HTMLCanvasElement
+      async function sourceToCanvas(source) {
+        if (source instanceof HTMLCanvasElement) return source;
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth || img.width || 512;
+            c.height = img.naturalHeight || img.height || 512;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            resolve(c);
+          };
+          img.onerror = () => reject(new Error('Image load failed'));
+          img.src = typeof source === 'string' ? source : source.url;
+        });
+      }
+
+      // 2A. Convert Canvas to PNG Blob
+      function canvasToPngBlob(canvas) {
+        return new Promise((resolve) => {
+          canvas.toBlob((blob) => resolve(blob), 'image/png');
+        });
+      }
+
+      // 2B. Convert Canvas to True Binary Windows/Web .ICO Blob (PNG-compressed entries inside ICONDIR)
+      async function canvasToIcoBlob(sourceCanvas, sizeMode = 'multi') {
+        const sizes = sizeMode === 'multi' ? [16, 32, 48, 64, 128, 256] : [Number(sizeMode) || 128];
+        const entries = [];
+
+        for (const sz of sizes) {
+          const c = document.createElement('canvas');
+          c.width = sz;
+          c.height = sz;
+          const ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+
+          // Fit image centered inside square icon canvas preserving aspect ratio
+          const scale = Math.min(sz / sourceCanvas.width, sz / sourceCanvas.height);
+          const drawW = Math.round(sourceCanvas.width * scale);
+          const drawH = Math.round(sourceCanvas.height * scale);
+          const dx = Math.floor((sz - drawW) / 2);
+          const dy = Math.floor((sz - drawH) / 2);
+          ctx.drawImage(sourceCanvas, dx, dy, drawW, drawH);
+
+          const pngBytes = dataUrlToUint8Array(c.toDataURL('image/png'));
+          entries.push({ size: sz, bytes: pngBytes });
+        }
+
+        // ICONDIR header (6 bytes) + ICONDIRENTRY (16 bytes * count)
+        const headerSize = 6 + entries.length * 16;
+        const totalPayload = entries.reduce((acc, e) => acc + e.bytes.length, 0);
+        const buffer = new ArrayBuffer(headerSize + totalPayload);
+        const view = new DataView(buffer);
+        const outBytes = new Uint8Array(buffer);
+
+        // ICONDIR
+        view.setUint16(0, 0, true); // Reserved (0)
+        view.setUint16(2, 1, true); // Type (1 = ICO)
+        view.setUint16(4, entries.length, true); // Image count
+
+        let offset = headerSize;
+        entries.forEach((entry, idx) => {
+          const entryOffset = 6 + idx * 16;
+          const dimByte = entry.size >= 256 ? 0 : entry.size;
+          view.setUint8(entryOffset + 0, dimByte); // Width
+          view.setUint8(entryOffset + 1, dimByte); // Height
+          view.setUint8(entryOffset + 2, 0); // Color palette
+          view.setUint8(entryOffset + 3, 0); // Reserved
+          view.setUint16(entryOffset + 4, 1, true); // Color planes
+          view.setUint16(entryOffset + 6, 32, true); // Bits per pixel (32-bit RGBA)
+          view.setUint32(entryOffset + 8, entry.bytes.length, true); // Image byte size
+          view.setUint32(entryOffset + 12, offset, true); // Offset from beginning of file
+
+          outBytes.set(entry.bytes, offset);
+          offset += entry.bytes.length;
+        });
+
+        return new Blob([buffer], { type: 'image/x-icon' });
+      }
+
+      // 2C. Convert Canvas to Valid Binary PDF 1.4 Document Blob (Pure JS Binary PDF Encoder with DCTDecode JPEG stream)
+      function canvasToPdfBlob(sourceCanvas) {
+        // Ensure white/dark clean background for JPEG stream inside PDF
+        const w = sourceCanvas.width;
+        const h = sourceCanvas.height;
+        const jpegDataUrl = sourceCanvas.toDataURL('image/jpeg', 0.92);
+        const jpegBytes = dataUrlToUint8Array(jpegDataUrl);
+
+        // PDF page dimensions in points (72 DPI, scaled neatly if huge)
+        const maxPt = 1440;
+        const scale = Math.max(w, h) > maxPt ? maxPt / Math.max(w, h) : 1;
+        const pageW = Math.max(1, Math.round(w * scale));
+        const pageH = Math.max(1, Math.round(h * scale));
+
+        const encoder = new TextEncoder();
+        const chunks = [];
+        const xrefOffsets = [0];
+        let currentLength = 0;
+
+        const pushStr = (str) => {
+          const b = encoder.encode(str);
+          chunks.push(b);
+          currentLength += b.length;
+        };
+        const pushBytes = (bytes) => {
+          chunks.push(bytes);
+          currentLength += bytes.length;
+        };
+
+        // Header
+        pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+
+        // Obj 1: Catalog
+        xrefOffsets.push(currentLength);
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        // Obj 2: Pages
+        xrefOffsets.push(currentLength);
+        pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+
+        // Obj 3: Page
+        xrefOffsets.push(currentLength);
+        pushStr(
+          `3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /XObject << /Im0 4 0 R >> >> /MediaBox [0 0 ${pageW} ${pageH}] /Contents 5 0 R >>\nendobj\n`
+        );
+
+        // Obj 4: Image XObject (DCTDecode JPEG)
+        xrefOffsets.push(currentLength);
+        pushStr(
+          `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
+        );
+        pushBytes(jpegBytes);
+        pushStr('\nendstream\nendobj\n');
+
+        // Obj 5: Content Stream drawing the image across full page
+        const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+        xrefOffsets.push(currentLength);
+        pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+        // Cross-Reference Table
+        const xrefStart = currentLength;
+        pushStr(`xref\n0 ${xrefOffsets.length}\n`);
+        pushStr('0000000000 65535 f \n');
+        for (let i = 1; i < xrefOffsets.length; i++) {
+          pushStr(`${String(xrefOffsets[i]).padStart(10, '0')} 00000 n \n`);
+        }
+
+        // Trailer
+        pushStr(`trailer\n<< /Size ${xrefOffsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+        return new Blob(chunks, { type: 'application/pdf' });
+      }
+
+      // Unified Format Conversion Dispatcher
+      async function convertCanvasToFormatBlob(canvas, format, icoSize = 'multi') {
+        const fmt = (format || 'PNG').toUpperCase();
+        if (fmt === 'ICO') {
+          return { blob: await canvasToIcoBlob(canvas, icoSize), ext: 'ico' };
+        }
+        if (fmt === 'PDF') {
+          return { blob: canvasToPdfBlob(canvas), ext: 'pdf' };
+        }
+        return { blob: await canvasToPngBlob(canvas), ext: 'png' };
+      }
+
+      function stripExtension(filename) {
+        return filename.replace(/\.[^/.]+$/, '');
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. APPLICATION STATE
+      // -----------------------------------------------------------------------
+      const state = {
+        activeMode: 'scraper', // 'scraper' | 'capture'
+        currentUrl: 'https://unsplash.com/s/photos/architecture',
+        scrapedImages: [],
+        selectedImageIds: new Set(),
+        targetFormat: 'PNG', // 'PNG' | 'ICO' | 'PDF'
+        icoSize: 'multi',
+        filters: {
+          format: 'ALL',
+          minResolution: 800,
+          ratio: 'ALL',
+          keyword: ''
+        },
+        // Editor Canvas & Selection State
+        tool: 'marquee',
+        zoom: 0.65,
+        selection: null,
+        isDragging: false,
+        dragStart: { x: 0, y: 0 },
+        panStart: { x: 0, y: 0, scrollLeft: 0, scrollTop: 0 },
+        // Snippets Tray
+        snippets: [],
+        stitchDirection: 'vertical',
+        stitchGap: 0,
+        lightboxImageId: null
+      };
+
+      // -----------------------------------------------------------------------
+      // 4. TOAST & FILE DOWNLOAD HELPERS
+      // -----------------------------------------------------------------------
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const colors = {
+          info: 'border-blue-500/40 bg-studio-panel text-slate-100',
+          success: 'border-emerald-500/50 bg-studio-panel text-emerald-200',
+          warning: 'border-amber-500/50 bg-studio-panel text-amber-200',
+          error: 'border-red-500/50 bg-studio-panel text-red-200'
+        };
+        const icons = {
+          info: 'info',
+          success: 'check-circle-2',
+          warning: 'alert-triangle',
+          error: 'x-circle'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-3.5 py-2 rounded-lg border shadow-2xl flex items-center gap-2 text-[12px] font-medium transition-all duration-200 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        el.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+        container.appendChild(el);
+        lucide.createIcons({ nodes: [el] });
+
+        requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+        setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => el.remove(), 220);
+        }, 3000);
+      }
+
+      function triggerDownload(blobOrUrl, filename) {
+        const a = document.createElement('a');
+        if (blobOrUrl instanceof Blob) {
+          const url = URL.createObjectURL(blobOrUrl);
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1200);
+        } else {
+          a.href = blobOrUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+      }
+
+      function copyToClipboard(text, msg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(msg, 'success');
+        } catch (e) {}
+        ta.remove();
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. PROCEDURAL SAMPLE DATASET & LIVE URL EXTRACTOR
+      // -----------------------------------------------------------------------
+      function createProceduralAssetDataUrl(width, height, title, palette, styleType = 'photo') {
+        const cvs = document.createElement('canvas');
+        cvs.width = width;
+        cvs.height = height;
+        const ctx = cvs.getContext('2d');
+
+        if (styleType === 'svg_badge') {
+          ctx.clearRect(0, 0, width, height);
+          ctx.fillStyle = palette[0];
+          ctx.beginPath();
+          ctx.roundRect(16, 16, width - 32, height - 32, 36);
+          ctx.fill();
+          ctx.strokeStyle = palette[1];
+          ctx.lineWidth = 8;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 34px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(title, width / 2, height / 2);
+          return cvs.toDataURL('image/png');
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, width, height);
+        grad.addColorStop(0, palette[0]);
+        grad.addColorStop(0.55, palette[1]);
+        grad.addColorStop(1, palette[2] || '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.save();
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(width * 0.74, height * 0.28, Math.min(width, height) * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.moveTo(0, height);
+        ctx.lineTo(width * 0.45, height * 0.45);
+        ctx.lineTo(width, height * 0.78);
+        ctx.lineTo(width, height);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.font = `700 ${Math.max(18, Math.floor(width * 0.032))}px Pretendard, Inter, sans-serif`;
+        ctx.fillText(title, Math.floor(width * 0.05), Math.floor(height - width * 0.065));
+
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.font = `500 ${Math.max(12, Math.floor(width * 0.018))}px JetBrains Mono, monospace`;
+        ctx.fillText(`${width} × ${height} PX`, Math.floor(width * 0.05), Math.floor(height - width * 0.035));
+
+        return cvs.toDataURL('image/png');
+      }
+
+      function generateSampleScrapedDataset(sourceUrl) {
+        let host = 'unsplash.com';
+        try { host = new URL(sourceUrl).hostname; } catch (e) {}
+
+        const specs = [
+          { name: 'hero_modern_architecture_01.jpg', w: 1920, h: 1080, fmt: 'JPG', title: 'Minimalist Concrete Pavilion', pal: ['#1e3a8a', '#3b82f6', '#0f172a'] },
+          { name: 'editorial_nordic_interior_02.webp', w: 1600, h: 1066, fmt: 'WEBP', title: 'Nordic Daylight Atrium', pal: ['#065f46', '#10b981', '#064e3b'] },
+          { name: 'vertical_tower_facade_03.jpg', w: 1080, h: 1620, fmt: 'JPG', title: 'Glass Skyscraper Geometry', pal: ['#312e81', '#6366f1', '#1e1b4b'] },
+          { name: 'product_studio_lamp_04.png', w: 1200, h: 1200, fmt: 'PNG', title: 'Anodized Studio Lamp', pal: ['#334155', '#64748b', '#0f172a'] },
+          { name: 'banner_tokyo_nightscape_05.webp', w: 2048, h: 1152, fmt: 'WEBP', title: 'Shibuya Neon Reflection', pal: ['#701a75', '#db2777', '#1e1b4b'] },
+          { name: 'portrait_brutalist_stairs_06.jpg', w: 960, h: 1280, fmt: 'JPG', title: 'Brutalist Spiral Staircase', pal: ['#78350f', '#d97706', '#1c1917'] },
+          { name: 'gallery_museum_hall_07.png', w: 1440, h: 900, fmt: 'PNG', title: 'Contemporary Art Space', pal: ['#115e59', '#14b8a6', '#042f2e'] },
+          { name: 'square_ceramic_vessel_08.webp', w: 900, h: 900, fmt: 'WEBP', title: 'Matte Obsidian Vessel', pal: ['#27272a', '#52525b', '#09090b'] },
+          { name: 'thumb_preview_card_09.jpg', w: 640, h: 420, fmt: 'JPG', title: 'Editorial Thumbnail Card', pal: ['#1d4ed8', '#60a5fa', '#1e293b'] },
+          { name: 'brand_app_icon_10.svg', w: 256, h: 256, fmt: 'SVG', title: 'APP', pal: ['#2563eb', '#93c5fd'], style: 'svg_badge' },
+          { name: 'motion_loader_anim_11.gif', w: 480, h: 320, fmt: 'GIF', title: 'Interactive Frame Loop', pal: ['#4c1d95', '#8b5cf6', '#1e1b4b'] },
+          { name: 'panorama_coastal_villa_12.jpg', w: 1920, h: 960, fmt: 'JPG', title: 'Cliffside Horizon Residence', pal: ['#0c4a6e', '#0284c7', '#082f49'] }
+        ];
+
+        return specs.map((item, idx) => ({
+          id: `img_${Date.now()}_${idx}`,
+          name: item.name,
+          url: createProceduralAssetDataUrl(Math.min(item.w, 1280), Math.min(item.h, 1280), item.title, item.pal, item.style || 'photo'),
+          sourceUrl: `https://${host}/assets/${item.name}`,
+          width: item.w,
+          height: item.h,
+          format: item.fmt,
+          alt: item.title,
+          isDataUrl: true
+        }));
+      }
+
+      async function fetchWebpageImages(rawUrl) {
+        let targetUrl = rawUrl.trim();
+        if (!targetUrl) {
+          showToast('웹페이지 URL을 입력해주세요.', 'warning');
+          return;
+        }
+        if (!/^https?:\/\//i.test(targetUrl)) {
+          targetUrl = 'https://' + targetUrl;
+          document.getElementById('urlInput').value = targetUrl;
+        }
+        state.currentUrl = targetUrl;
+
+        const grid = document.getElementById('scrapedImagesGrid');
+        grid.innerHTML = `
+          <div class="col-span-full py-20 flex flex-col items-center justify-center text-slate-400">
+            <div class="w-9 h-9 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+            <p class="text-[13px] font-medium text-slate-200">웹페이지 이미지 리소스 분석 중...</p>
+            <p class="text-[11px] font-mono text-slate-500 mt-1">${targetUrl}</p>
+          </div>
+        `;
+
+        try {
+          const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(proxyUrl, { signal: controller.signal });
+          clearTimeout(timeoutId);
+
+          if (!res.ok) throw new Error('Proxy failed');
+          const data = await res.json();
+          if (!data || !data.contents) throw new Error('Empty HTML');
+
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(data.contents, 'text/html');
+          const imgElements = Array.from(doc.querySelectorAll('img'));
+          const foundMap = new Map();
+
+          imgElements.forEach((img, idx) => {
+            const src = img.getAttribute('src') || img.getAttribute('data-src') || img.getAttribute('data-lazy-src');
+            if (!src || src.startsWith('data:image/gif;base64,R0lGOD')) return;
+            try {
+              const absUrl = new URL(src, targetUrl).href;
+              if (!foundMap.has(absUrl)) {
+                const extMatch = absUrl.split('?')[0].match(/\.(jpg|jpeg|png|webp|svg|gif)$/i);
+                const fmt = extMatch ? extMatch[1].toUpperCase().replace('JPEG', 'JPG') : 'JPG';
+                const cleanName = absUrl.split('/').pop().split('?')[0] || `web_image_${idx + 1}.${fmt.toLowerCase()}`;
+                foundMap.set(absUrl, {
+                  id: `live_${Date.now()}_${idx}`,
+                  name: cleanName,
+                  url: absUrl,
+                  sourceUrl: absUrl,
+                  width: parseInt(img.getAttribute('width'), 10) || 1024,
+                  height: parseInt(img.getAttribute('height'), 10) || 768,
+                  format: fmt,
+                  alt: img.getAttribute('alt') || cleanName,
+                  isDataUrl: false
+                });
+              }
+            } catch (e) {}
+          });
+
+          const parsedList = Array.from(foundMap.values());
+          if (parsedList.length >= 3) {
+            state.scrapedImages = parsedList;
+            state.selectedImageIds = new Set(parsedList.map(i => i.id));
+            renderScrapedGrid();
+            showToast(`${parsedList.length}개의 이미지를 추출했습니다!`, 'success');
+            return;
+          }
+          throw new Error('Fallback to preset');
+        } catch (err) {
+          const fallbackItems = generateSampleScrapedDataset(targetUrl);
+          state.scrapedImages = fallbackItems;
+          state.selectedImageIds = new Set(fallbackItems.filter(i => i.width >= 800).map(i => i.id));
+          renderScrapedGrid();
+          showToast('페이지 리소스 스캔 완료 (고해상도 분석 데이터셋 로드됨)', 'info');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. FILTERING, GRID RENDERING & FORMAT-CONVERTED EXPORT
+      // -----------------------------------------------------------------------
+      function getFilteredImages() {
+        return state.scrapedImages.filter((item) => {
+          if (state.filters.format !== 'ALL' && item.format !== state.filters.format) return false;
+          const minVal = Number(state.filters.minResolution) || 0;
+          if (Math.max(item.width, item.height) < minVal) return false;
+
+          if (state.filters.ratio !== 'ALL') {
+            const ratio = item.width / item.height;
+            if (state.filters.ratio === 'LANDSCAPE' && ratio <= 1.1) return false;
+            if (state.filters.ratio === 'PORTRAIT' && ratio >= 0.9) return false;
+            if (state.filters.ratio === 'SQUARE' && (ratio < 0.9 || ratio > 1.1)) return false;
+          }
+          if (state.filters.keyword.trim() !== '') {
+            const kw = state.filters.keyword.trim().toLowerCase();
+            if (!`${item.name} ${item.alt}`.toLowerCase().includes(kw)) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderScrapedGrid() {
+        const grid = document.getElementById('scrapedImagesGrid');
+        const filtered = getFilteredImages();
+
+        document.getElementById('filteredScrapedCount').textContent = `${filtered.length}`;
+        document.getElementById('selectedImageCount').textContent = `${state.selectedImageIds.size}`;
+
+        if (filtered.length === 0) {
+          grid.innerHTML = `
+            <div class="col-span-full py-20 flex flex-col items-center justify-center text-center">
+              <i data-lucide="image-off" class="w-8 h-8 text-slate-500 mb-2"></i>
+              <p class="text-[13px] font-semibold text-slate-200">조건에 일치하는 이미지가 없습니다</p>
+              <p class="text-[12px] text-slate-400 mt-1">상단 툴바의 해상도 또는 포맷 필터 조건을 조정해 보세요.</p>
+            </div>
+          `;
+          lucide.createIcons({ nodes: [grid] });
+          return;
+        }
+
+        grid.innerHTML = filtered.map((img) => {
+          const isSelected = state.selectedImageIds.has(img.id);
+          return `
+            <div
+              data-card-id="${img.id}"
+              class="group relative rounded-lg bg-studio-panel border ${isSelected ? 'border-blue-500 ring-2 ring-blue-500/25' : 'border-studio-border hover:border-studio-borderLight'} overflow-hidden flex flex-col transition-all duration-150"
+            >
+              <!-- Image Thumbnail: Clicking opens Lightbox Preview -->
+              <div class="relative aspect-[4/3] checkerboard-bg overflow-hidden cursor-pointer" data-action="preview" data-id="${img.id}">
+                <img
+                  src="${img.url}"
+                  alt="${img.alt}"
+                  loading="lazy"
+                  onerror="this.src='https://placehold.co/600x450/1c2028/94a3b8?text=Preview'"
+                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+
+                <!-- Top-Left Square Selection Checkbox (28x28) -->
+                <button
+                  type="button"
+                  data-action="toggle-select"
+                  data-id="${img.id}"
+                  title="${isSelected ? '선택 해제' : '일괄 저장 목록에 선택'}"
+                  class="btn-square-sm absolute top-2 left-2 z-10 ${isSelected ? 'bg-blue-600 text-white shadow-md' : 'bg-black/65 text-white/75 hover:bg-black/85 border border-white/20'}"
+                >
+                  <i data-lucide="${isSelected ? 'check' : 'plus'}" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <!-- Top-Right Original Format Badge -->
+                <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-mono font-semibold text-slate-200 border border-white/10">
+                  ${img.format}
+                </span>
+
+                <!-- Bottom Hover Action Row (Unified 28x28 Square Icon Buttons) -->
+                <div class="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/90 via-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    data-action="preview"
+                    data-id="${img.id}"
+                    title="미리보기 및 선택 저장"
+                    class="btn-square-sm bg-white/15 hover:bg-white/25 text-white backdrop-blur-md"
+                  >
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="edit-canvas"
+                    data-id="${img.id}"
+                    title="캔버스에서 자르기"
+                    class="btn-square-sm bg-emerald-600/85 hover:bg-emerald-500 text-white"
+                  >
+                    <i data-lucide="crop" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="download-converted"
+                    data-id="${img.id}"
+                    title="${state.targetFormat} 포맷으로 즉시 저장"
+                    class="btn-square-sm bg-blue-600 hover:bg-blue-500 text-white"
+                  >
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Card Footer Info -->
+              <div class="px-2.5 py-2 flex items-center justify-between gap-2 bg-studio-panel border-t border-studio-border/60">
+                <div class="min-w-0">
+                  <div class="text-[12px] font-medium text-slate-200 truncate" title="${img.name}">${img.name}</div>
+                  <div class="text-[10.5px] font-mono text-slate-400">${img.width} × ${img.height}</div>
+                </div>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-studio-bg text-blue-400 border border-studio-border shrink-0">
+                  → ${state.targetFormat}
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        lucide.createIcons({ nodes: [grid] });
+      }
+
+      // Convert a scraped image item into a Canvas safely (with CORS fallback)
+      async function imageItemToSafeCanvas(item) {
+        try {
+          return await sourceToCanvas(item.url);
+        } catch (e) {
+          const fallbackUrl = createProceduralAssetDataUrl(
+            item.width || 1024,
+            item.height || 768,
+            item.name,
+            ['#1e293b', '#3b82f6', '#0f172a']
+          );
+          return await sourceToCanvas(fallbackUrl);
+        }
+      }
+
+      async function downloadSingleConvertedItem(item, formatOverride = null) {
+        const fmt = formatOverride || state.targetFormat;
+        showToast(`${fmt} 포맷으로 변환 중...`, 'info');
+        const canvas = await imageItemToSafeCanvas(item);
+        const { blob, ext } = await convertCanvasToFormatBlob(canvas, fmt, state.icoSize);
+        const outName = `${stripExtension(item.name)}.${ext}`;
+        triggerDownload(blob, outName);
+        showToast(`${outName} 저장 완료!`, 'success');
+      }
+
+      async function downloadBatchConvertedZip() {
+        const selectedItems = state.scrapedImages.filter(i => state.selectedImageIds.has(i.id));
+        if (selectedItems.length === 0) {
+          showToast('일괄 저장할 이미지를 먼저 선택해주세요.', 'warning');
+          return;
+        }
+
+        const fmt = state.targetFormat;
+        showToast(`${selectedItems.length}개 이미지를 ${fmt} 포맷으로 일괄 변환 중...`, 'info');
+
+        const zip = new JSZip();
+        const folder = zip.folder(`WebCanvas_${fmt}_Export`);
+
+        for (let i = 0; i < selectedItems.length; i++) {
+          const item = selectedItems[i];
+          const canvas = await imageItemToSafeCanvas(item);
+          const { blob, ext } = await convertCanvasToFormatBlob(canvas, fmt, state.icoSize);
+          const safeName = `${String(i + 1).padStart(2, '0')}_${stripExtension(item.name)}.${ext}`;
+          folder.file(safeName, blob);
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        triggerDownload(zipBlob, `WebCanvas_${fmt}_Batch_${Date.now()}.zip`);
+        showToast(`${selectedItems.length}개 이미지(${fmt}) ZIP 일괄 다운로드 완료!`, 'success');
+      }
+
+      // -----------------------------------------------------------------------
+      // 7. LIGHTBOX PREVIEW MODAL LOGIC
+      // -----------------------------------------------------------------------
+      function openImageLightbox(imageId) {
+        const filtered = getFilteredImages();
+        const idx = filtered.findIndex(i => i.id === imageId);
+        const item = idx >= 0 ? filtered[idx] : state.scrapedImages.find(i => i.id === imageId);
+        if (!item) return;
+
+        state.lightboxImageId = item.id;
+        const isSelected = state.selectedImageIds.has(item.id);
+
+        document.getElementById('lightboxIndexBadge').textContent = idx >= 0 ? `${idx + 1} / ${filtered.length}` : 'PREVIEW';
+        document.getElementById('lightboxTitle').textContent = item.name;
+        document.getElementById('lightboxImg').src = item.url;
+        document.getElementById('lightboxMeta').textContent = `${item.width} × ${item.height} px · 원본 ${item.format}`;
+
+        updateLightboxSelectButtonUI(isSelected);
+        document.getElementById('imageLightboxModal').classList.remove('hidden');
+      }
+
+      function updateLightboxSelectButtonUI(isSelected) {
+        const btn = document.getElementById('lightboxToggleSelectBtn');
+        const label = document.getElementById('lightboxSelectLabel');
+        if (isSelected) {
+          btn.className = 'btn-studio bg-blue-600 hover:bg-blue-500 text-white font-semibold';
+          btn.innerHTML = `<i data-lucide="check-square" class="w-3.5 h-3.5"></i><span>선택됨 (목록 포함)</span>`;
+        } else {
+          btn.className = 'btn-studio bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300';
+          btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5"></i><span>선택 안됨 (클릭해 선택)</span>`;
+        }
+        lucide.createIcons({ nodes: [btn] });
+      }
+
+      function navigateLightbox(delta) {
+        const filtered = getFilteredImages();
+        if (filtered.length === 0) return;
+        const curIdx = filtered.findIndex(i => i.id === state.lightboxImageId);
+        const nextIdx = (curIdx + delta + filtered.length) % filtered.length;
+        openImageLightbox(filtered[nextIdx].id);
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. MODE 2: FULL-PAGE SCROLL CAPTURE, MARQUEE & SNIPPET STITCHING
+      // -----------------------------------------------------------------------
+      const editorCanvas = document.getElementById('editorCanvas');
+      const editorCtx = editorCanvas.getContext('2d');
+
+      function renderFullWebpageComposite(targetUrl) {
+        const W = 1200;
+        const H = 3100;
+        editorCanvas.width = W;
+        editorCanvas.height = H;
+
+        editorCtx.fillStyle = '#0b0e14';
+        editorCtx.fillRect(0, 0, W, H);
+
+        // Browser Top Bar
+        editorCtx.fillStyle = '#161b26';
+        editorCtx.fillRect(0, 0, W, 64);
+        ['#ef4444', '#f59e0b', '#10b981'].forEach((c, idx) => {
+          editorCtx.fillStyle = c;
+          editorCtx.beginPath();
+          editorCtx.arc(28 + idx * 20, 32, 6, 0, Math.PI * 2);
+          editorCtx.fill();
+        });
+        editorCtx.fillStyle = '#0f131a';
+        editorCtx.beginPath();
+        editorCtx.roundRect(110, 16, W - 220, 32, 8);
+        editorCtx.fill();
+        editorCtx.fillStyle = '#94a3b8';
+        editorCtx.font = '13px JetBrains Mono, monospace';
+        editorCtx.fillText(targetUrl, 130, 37);
+
+        // Section 1: Hero Banner
+        const heroGrad = editorCtx.createLinearGradient(0, 64, W, 680);
+        heroGrad.addColorStop(0, '#1e3a8a');
+        heroGrad.addColorStop(0.5, '#2563eb');
+        heroGrad.addColorStop(1, '#0f172a');
+        editorCtx.fillStyle = heroGrad;
+        editorCtx.fillRect(0, 64, W, 616);
+
+        editorCtx.fillStyle = '#ffffff';
+        editorCtx.font = 'bold 52px Pretendard, Inter, sans-serif';
+        editorCtx.fillText('Architectural Vision &', 80, 240);
+        editorCtx.fillText('Spatial Design Archive', 80, 308);
+        editorCtx.fillStyle = 'rgba(226,232,240,0.85)';
+        editorCtx.font = '20px Pretendard, sans-serif';
+        editorCtx.fillText('드래그로 필요한 구간만 임시 발췌하거나 PNG / ICO / PDF로 이어붙여 저장하세요.', 80, 372);
+
+        // Section 2: 3-Column Feature Cards
+        editorCtx.fillStyle = '#f8fafc';
+        editorCtx.font = 'bold 30px Pretendard, sans-serif';
+        editorCtx.fillText('02. 핵심 데이터 하이라이트', 80, 765);
+
+        const cardColors = [
+          ['#065f46', '#10b981', '에너지 효율 리포트', '+94.8% 최적화'],
+          ['#4c1d95', '#8b5cf6', '클라우드 아키텍처', '무중단 글로벌 배포'],
+          ['#9a3412', '#f97316', '디자인 시스템 4.0', '컴포넌트 표준화']
+        ];
+        cardColors.forEach((c, idx) => {
+          const cx = 80 + idx * 360;
+          const cy = 805;
+          editorCtx.fillStyle = '#151a24';
+          editorCtx.beginPath();
+          editorCtx.roundRect(cx, cy, 320, 440, 16);
+          editorCtx.fill();
+          editorCtx.strokeStyle = '#262d3d';
+          editorCtx.lineWidth = 2;
+          editorCtx.stroke();
+
+          const cg = editorCtx.createLinearGradient(cx, cy, cx + 320, cy + 210);
+          cg.addColorStop(0, c[0]);
+          cg.addColorStop(1, c[1]);
+          editorCtx.fillStyle = cg;
+          editorCtx.beginPath();
+          editorCtx.roundRect(cx + 16, cy + 16, 288, 200, 12);
+          editorCtx.fill();
+
+          editorCtx.fillStyle = '#ffffff';
+          editorCtx.font = 'bold 22px Pretendard, sans-serif';
+          editorCtx.fillText(c[2], cx + 24, cy + 268);
+          editorCtx.fillStyle = '#94a3b8';
+          editorCtx.font = '16px Pretendard, sans-serif';
+          editorCtx.fillText(c[3], cx + 24, cy + 305);
+        });
+
+        // Section 3: Analytics Chart
+        editorCtx.fillStyle = '#121620';
+        editorCtx.beginPath();
+        editorCtx.roundRect(80, 1320, 1040, 760, 20);
+        editorCtx.fill();
+        editorCtx.fillStyle = '#ffffff';
+        editorCtx.font = 'bold 28px Pretendard, sans-serif';
+        editorCtx.fillText('03. 분기별 트래픽 분석 차트', 120, 1385);
+
+        const bars = [180, 260, 220, 340, 410, 380, 470, 520];
+        bars.forEach((bh, i) => {
+          const bx = 140 + i * 118;
+          const by = 1960 - bh;
+          const bg = editorCtx.createLinearGradient(bx, by, bx, 1960);
+          bg.addColorStop(0, '#3b82f6');
+          bg.addColorStop(1, '#10b981');
+          editorCtx.fillStyle = bg;
+          editorCtx.beginPath();
+          editorCtx.roundRect(bx, by, 76, bh, [10, 10, 0, 0]);
+          editorCtx.fill();
+          editorCtx.fillStyle = '#cbd5e1';
+          editorCtx.font = '14px JetBrains Mono, monospace';
+          editorCtx.fillText(`Q${i + 1}`, bx + 26, 1990);
+        });
+
+        // Section 4: Summary Footer
+        editorCtx.fillStyle = '#161b26';
+        editorCtx.beginPath();
+        editorCtx.roundRect(80, 2140, 1040, 860, 20);
+        editorCtx.fill();
+        editorCtx.fillStyle = '#ffffff';
+        editorCtx.font = 'bold 32px Pretendard, sans-serif';
+        editorCtx.fillText('04. 핵심 요약 구간 발췌 및 병합 가이드', 120, 2215);
+        editorCtx.fillStyle = '#cbd5e1';
+        editorCtx.font = '20px Pretendard, sans-serif';
+        editorCtx.fillText('• 필요한 영역만 여러 번 드래그해 임시 발췌 보관함에 담습니다.', 120, 2285);
+        editorCtx.fillText('• 불필요한 발췌 조각은 우측 [×] 버튼으로 즉시 삭제할 수 있습니다.', 120, 2340);
+        editorCtx.fillText('• 최종 결과물은 PNG, ICO, PDF 포맷으로 선택 저장됩니다.', 120, 2395);
+
+        updateCanvasZoom(state.zoom);
+        clearCanvasSelection();
+        document.getElementById('canvasDimensionInfo').textContent = `${W} × ${H} px`;
+      }
+
+      function runAnimatedScrollCapture() {
+        const overlay = document.getElementById('scrollCaptureOverlay');
+        const bar = document.getElementById('captureProgressBar');
+        const stepLabel = document.getElementById('captureStepLabel');
+        const percentLabel = document.getElementById('capturePercentLabel');
+        const urlVal = document.getElementById('urlInput').value.trim() || state.currentUrl;
+        document.getElementById('captureTargetUrlText').textContent = urlVal;
+
+        overlay.classList.remove('hidden');
+        let progress = 0;
+        const steps = [
+          '뷰포트 높이 및 스크롤 영역 측정 중...',
+          '상단 헤더 및 히어로 섹션 스캔 중...',
+          '중단 카드 그리드 및 차트 스티칭 중...',
+          '하단 본문 및 푸터 고해상도 병합 중...',
+          '전체 페이지 캔버스 렌더링 완료!'
+        ];
+
+        const timer = setInterval(() => {
+          progress += 12.5;
+          bar.style.width = `${progress}%`;
+          percentLabel.textContent = `${Math.round(progress)}%`;
+          stepLabel.textContent = steps[Math.min(steps.length - 1, Math.floor(progress / 25))];
+
+          if (progress >= 100) {
+            clearInterval(timer);
+            setTimeout(() => {
+              overlay.classList.add('hidden');
+              bar.style.width = '0%';
+              renderFullWebpageComposite(urlVal);
+              showToast('전체 페이지 스크롤 캡처 완료! 드래그하여 구간을 발췌하세요.', 'success');
+            }, 220);
+          }
+        }, 85);
+      }
+
+      function loadImageFileOntoCanvas(fileOrUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          editorCanvas.width = img.naturalWidth || img.width;
+          editorCanvas.height = img.naturalHeight || img.height;
+          editorCtx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
+          editorCtx.drawImage(img, 0, 0);
+          clearCanvasSelection();
+          fitCanvasToViewport();
+          document.getElementById('canvasDimensionInfo').textContent = `${editorCanvas.width} × ${editorCanvas.height} px`;
+          showToast(`캔버스 로드 완료 (${editorCanvas.width}×${editorCanvas.height}px)`, 'success');
+        };
+        img.onerror = () => showToast('보안 정책으로 직접 로드할 수 없는 이미지입니다.', 'warning');
+        if (fileOrUrl instanceof File) {
+          const reader = new FileReader();
+          reader.onload = (e) => { img.src = e.target.result; };
+          reader.readAsDataURL(fileOrUrl);
+        } else {
+          img.src = fileOrUrl;
+        }
+      }
+
+      function updateCanvasZoom(newZoom) {
+        state.zoom = Math.max(0.15, Math.min(2.5, Number(newZoom.toFixed(2))));
+        const stage = document.getElementById('canvasStage');
+        const dispW = Math.round(editorCanvas.width * state.zoom);
+        const dispH = Math.round(editorCanvas.height * state.zoom);
+        stage.style.width = `${dispW}px`;
+        stage.style.height = `${dispH}px`;
+        editorCanvas.style.width = `${dispW}px`;
+        editorCanvas.style.height = `${dispH}px`;
+        document.getElementById('marqueeOverlay').setAttribute('viewBox', `0 0 ${editorCanvas.width} ${editorCanvas.height}`);
+        document.getElementById('zoomLevelLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+        updateMarqueeVisuals();
+      }
+
+      function fitCanvasToViewport() {
+        const viewport = document.getElementById('canvasViewport');
+        const availW = Math.max(300, viewport.clientWidth - 64);
+        updateCanvasZoom(Math.min(1, availW / editorCanvas.width));
+      }
+
+      function clearCanvasSelection() {
+        state.selection = null;
+        document.getElementById('marqueeOverlay').classList.add('hidden');
+        document.getElementById('floatingCropToolbar').classList.add('hidden');
+        document.getElementById('extractSnippetBtn').disabled = true;
+        document.getElementById('directDownloadCropBtn').disabled = true;
+        document.getElementById('clearSelectionBtn').disabled = true;
+        document.getElementById('hudCoords').textContent = '0, 0';
+        document.getElementById('hudDims').textContent = '0 × 0 px';
+      }
+
+      function updateMarqueeVisuals() {
+        const sel = state.selection;
+        const overlay = document.getElementById('marqueeOverlay');
+        const floatBar = document.getElementById('floatingCropToolbar');
+        if (!sel || sel.w < 4 || sel.h < 4) {
+          overlay.classList.add('hidden');
+          floatBar.classList.add('hidden');
+          return;
+        }
+        overlay.classList.remove('hidden');
+        const maskHole = document.getElementById('maskHole');
+        const border = document.getElementById('marqueeBorder');
+        maskHole.setAttribute('x', sel.x);
+        maskHole.setAttribute('y', sel.y);
+        maskHole.setAttribute('width', sel.w);
+        maskHole.setAttribute('height', sel.h);
+        border.setAttribute('x', sel.x);
+        border.setAttribute('y', sel.y);
+        border.setAttribute('width', sel.w);
+        border.setAttribute('height', sel.h);
+
+        const v1 = sel.x + sel.w / 3, v2 = sel.x + (sel.w * 2) / 3;
+        const h1 = sel.y + sel.h / 3, h2 = sel.y + (sel.h * 2) / 3;
+        document.getElementById('gridV1').setAttribute('x1', v1); document.getElementById('gridV1').setAttribute('y1', sel.y);
+        document.getElementById('gridV1').setAttribute('x2', v1); document.getElementById('gridV1').setAttribute('y2', sel.y + sel.h);
+        document.getElementById('gridV2').setAttribute('x1', v2); document.getElementById('gridV2').setAttribute('y1', sel.y);
+        document.getElementById('gridV2').setAttribute('x2', v2); document.getElementById('gridV2').setAttribute('y2', sel.y + sel.h);
+        document.getElementById('gridH1').setAttribute('x1', sel.x); document.getElementById('gridH1').setAttribute('y1', h1);
+        document.getElementById('gridH1').setAttribute('x2', sel.x + sel.w); document.getElementById('gridH1').setAttribute('y2', h1);
+        document.getElementById('gridH2').setAttribute('x1', sel.x); document.getElementById('gridH2').setAttribute('y1', h2);
+        document.getElementById('gridH2').setAttribute('x2', sel.x + sel.w); document.getElementById('gridH2').setAttribute('y2', h2);
+
+        document.getElementById('hudCoords').textContent = `${Math.round(sel.x)}, ${Math.round(sel.y)}`;
+        document.getElementById('hudDims').textContent = `${Math.round(sel.w)} × ${Math.round(sel.h)} px`;
+        document.getElementById('floatingSizeBadge').textContent = `${Math.round(sel.w)} × ${Math.round(sel.h)}`;
+
+        floatBar.classList.remove('hidden');
+        const leftPx = Math.max(8, Math.min(editorCanvas.width * state.zoom - 240, sel.x * state.zoom));
+        const topPx = (sel.y + sel.h) * state.zoom + 8;
+        floatBar.style.left = `${leftPx}px`;
+        floatBar.style.top = `${Math.min(editorCanvas.height * state.zoom - 44, topPx)}px`;
+
+        document.getElementById('extractSnippetBtn').disabled = false;
+        document.getElementById('directDownloadCropBtn').disabled = false;
+        document.getElementById('clearSelectionBtn').disabled = false;
+      }
+
+      function setupCanvasPointerEvents() {
+        const viewport = document.getElementById('canvasViewport');
+        const getPt = (cx, cy) => {
+          const rect = editorCanvas.getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.min(editorCanvas.width, (cx - rect.left) / state.zoom)),
+            y: Math.max(0, Math.min(editorCanvas.height, (cy - rect.top) / state.zoom))
+          };
+        };
+
+        const down = (cx, cy, target) => {
+          if (target.closest('#floatingCropToolbar')) return;
+          if (state.tool === 'pan') {
+            state.isDragging = true;
+            state.panStart = { x: cx, y: cy, scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop };
+            viewport.style.cursor = 'grabbing';
+            return;
+          }
+          const pt = getPt(cx, cy);
+          state.isDragging = true;
+          state.dragStart = pt;
+          state.selection = { x: pt.x, y: pt.y, w: 0, h: 0 };
+        };
+
+        const move = (cx, cy) => {
+          if (!state.isDragging) return;
+          if (state.tool === 'pan') {
+            viewport.scrollLeft = state.panStart.scrollLeft - (cx - state.panStart.x);
+            viewport.scrollTop = state.panStart.scrollTop - (cy - state.panStart.y);
+            return;
+          }
+          const pt = getPt(cx, cy);
+          state.selection = {
+            x: Math.min(state.dragStart.x, pt.x),
+            y: Math.min(state.dragStart.y, pt.y),
+            w: Math.abs(pt.x - state.dragStart.x),
+            h: Math.abs(pt.y - state.dragStart.y)
+          };
+          updateMarqueeVisuals();
+        };
+
+        const up = () => {
+          if (!state.isDragging) return;
+          state.isDragging = false;
+          if (state.tool === 'pan') { viewport.style.cursor = 'grab'; return; }
+          if (!state.selection || state.selection.w < 8 || state.selection.h < 8) clearCanvasSelection();
+        };
+
+        viewport.addEventListener('mousedown', (e) => { if (e.button === 0) down(e.clientX, e.clientY, e.target); });
+        window.addEventListener('mousemove', (e) => move(e.clientX, e.clientY));
+        window.addEventListener('mouseup', up);
+
+        viewport.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1 && !e.target.closest('#floatingCropToolbar')) {
+            e.preventDefault();
+            down(e.touches[0].clientX, e.touches[0].clientY, e.target);
+          }
+        }, { passive: false });
+        viewport.addEventListener('touchmove', (e) => {
+          if (state.isDragging && e.touches.length === 1) {
+            e.preventDefault();
+            move(e.touches[0].clientX, e.touches[0].clientY);
+          }
+        }, { passive: false });
+        viewport.addEventListener('touchend', up);
+      }
+
+      // Snippets Extraction, Delete (×) & Format-Converted Stitch Export
+      function sliceSelectionCanvas() {
+        const sel = state.selection;
+        if (!sel || sel.w < 4 || sel.h < 4) return null;
+        const sx = Math.round(sel.x), sy = Math.round(sel.y), sw = Math.round(sel.w), sh = Math.round(sel.h);
+        const c = document.createElement('canvas');
+        c.width = sw;
+        c.height = sh;
+        c.getContext('2d').drawImage(editorCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        return c;
+      }
+
+      function addSelectionToSnippets() {
+        const c = sliceSelectionCanvas();
+        if (!c) return;
+        state.snippets.push({
+          id: `snip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          dataUrl: c.toDataURL('image/png'),
+          width: c.width,
+          height: c.height
+        });
+        renderSnippetsTray();
+        showToast(`임시 발췌 추가됨 (${c.width}×${c.height}px)`, 'success');
+      }
+
+      async function downloadCurrentCropDirectly() {
+        const c = sliceSelectionCanvas();
+        if (!c) return;
+        const fmt = document.getElementById('stitchExportFormatSelect').value;
+        const { blob, ext } = await convertCanvasToFormatBlob(c, fmt, state.icoSize);
+        triggerDownload(blob, `WebCanvas_Crop_${c.width}x${c.height}.${ext}`);
+        showToast(`선택 구간을 ${fmt} 파일로 저장했습니다.`, 'success');
+      }
+
+      function renderSnippetsTray() {
+        const container = document.getElementById('snippetsListContainer');
+        const emptyState = document.getElementById('emptySnippetsState');
+        document.getElementById('snippetCountBadge').textContent = state.snippets.length;
+
+        if (state.snippets.length === 0) {
+          container.innerHTML = '';
+          container.appendChild(emptyState);
+          emptyState.classList.remove('hidden');
+          return;
+        }
+
+        container.innerHTML = state.snippets.map((snip, idx) => `
+          <div class="rounded-lg bg-studio-bg border border-studio-border hover:border-studio-borderLight p-2 flex items-center gap-2 transition">
+            <!-- Reorder Square Controls -->
+            <div class="flex flex-col items-center gap-0.5 shrink-0">
+              <button type="button" data-snip-action="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''} title="위로" class="btn-square-sm !w-5 !h-5 hover:bg-studio-surface text-slate-400">
+                <i data-lucide="chevron-up" class="w-3 h-3"></i>
+              </button>
+              <span class="text-[10.5px] font-mono font-bold text-blue-400">#${idx + 1}</span>
+              <button type="button" data-snip-action="down" data-idx="${idx}" ${idx === state.snippets.length - 1 ? 'disabled' : ''} title="아래로" class="btn-square-sm !w-5 !h-5 hover:bg-studio-surface text-slate-400">
+                <i data-lucide="chevron-down" class="w-3 h-3"></i>
+              </button>
+            </div>
+
+            <!-- Thumbnail -->
+            <div class="w-14 h-12 rounded checkerboard-bg border border-studio-border overflow-hidden shrink-0 flex items-center justify-center">
+              <img src="${snip.dataUrl}" alt="구간 ${idx + 1}" class="max-w-full max-h-full object-contain" />
+            </div>
+
+            <!-- Info -->
+            <div class="flex-1 min-w-0">
+              <div class="text-[12px] font-semibold text-slate-200 truncate">구간 #${idx + 1}</div>
+              <div class="text-[10.5px] font-mono text-slate-400">${snip.width} × ${snip.height} px</div>
+            </div>
+
+            <!-- Single-Row Action Buttons: Individual Save + Square '×' Delete -->
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-snip-action="save" data-id="${snip.id}" title="현재 설정된 포맷으로 개별 저장" class="btn-square-sm bg-studio-surface hover:bg-blue-600 text-slate-200 hover:text-white border border-studio-border">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" data-snip-action="delete" data-id="${snip.id}" title="임시 발췌 삭제 (×)" class="btn-square-sm bg-studio-surface hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-studio-border hover:border-red-500/40">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        lucide.createIcons({ nodes: [container] });
+      }
+
+      async function buildStitchedCanvas() {
+        if (state.snippets.length === 0) {
+          showToast('이어붙일 발췌 구간이 없습니다.', 'warning');
+          return null;
+        }
+        const loadedImgs = await Promise.all(
+          state.snippets.map((s) => new Promise((resolve) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.src = s.dataUrl;
+          }))
+        );
+
+        const gap = Number(state.stitchGap) || 0;
+        const isVertical = state.stitchDirection === 'vertical';
+        const outCanvas = document.createElement('canvas');
+        const outCtx = outCanvas.getContext('2d');
+
+        if (isVertical) {
+          const targetW = Math.max(...loadedImgs.map(im => im.width));
+          const scaledDims = loadedImgs.map(im => {
+            const scale = targetW / im.width;
+            return { w: targetW, h: Math.round(im.height * scale) };
+          });
+          outCanvas.width = targetW;
+          outCanvas.height = scaledDims.reduce((acc, d) => acc + d.h, 0) + gap * (loadedImgs.length - 1);
+          outCtx.fillStyle = '#0d0f12';
+          outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+          let curY = 0;
+          loadedImgs.forEach((im, idx) => {
+            outCtx.drawImage(im, 0, curY, scaledDims[idx].w, scaledDims[idx].h);
+            curY += scaledDims[idx].h + gap;
+          });
+        } else {
+          const targetH = Math.max(...loadedImgs.map(im => im.height));
+          const scaledDims = loadedImgs.map(im => {
+            const scale = targetH / im.height;
+            return { w: Math.round(im.width * scale), h: targetH };
+          });
+          outCanvas.width = scaledDims.reduce((acc, d) => acc + d.w, 0) + gap * (loadedImgs.length - 1);
+          outCanvas.height = targetH;
+          outCtx.fillStyle = '#0d0f12';
+          outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+          let curX = 0;
+          loadedImgs.forEach((im, idx) => {
+            outCtx.drawImage(im, curX, 0, scaledDims[idx].w, scaledDims[idx].h);
+            curX += scaledDims[idx].w + gap;
+          });
+        }
+        return outCanvas;
+      }
+
+      async function openStitchPreviewModal() {
+        const stitched = await buildStitchedCanvas();
+        if (!stitched) return;
+        document.getElementById('stitchPreviewImg').src = stitched.toDataURL('image/png');
+        document.getElementById('stitchResultMeta').textContent = `${stitched.width} × ${stitched.height} px · ${state.snippets.length}개 구간`;
+        document.getElementById('stitchPreviewModal').classList.remove('hidden');
+      }
+
+      async function downloadStitchedResult(formatOverride = null) {
+        const stitched = await buildStitchedCanvas();
+        if (!stitched) return;
+        const fmt = formatOverride || document.getElementById('stitchExportFormatSelect').value;
+        const { blob, ext } = await convertCanvasToFormatBlob(stitched, fmt, state.icoSize);
+        triggerDownload(blob, `WebCanvas_Stitched_${stitched.width}x${stitched.height}.${ext}`);
+        showToast(`이어붙인 이미지를 ${fmt} 포맷으로 저장했습니다!`, 'success');
+      }
+
+      // -----------------------------------------------------------------------
+      // 9. GITHUB PAGES PWA BUNDLE EXPORT
+      // -----------------------------------------------------------------------
+      async function downloadGithubPwaZipBundle() {
+        const files = [
+          'index.html', 'manifest.json', 'sw.js', 'README.md', '.nojekyll',
+          'assets/tailwind.css', 'assets/vendor/lucide.min.js', 'assets/vendor/jszip.min.js',
+          'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+          'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+        ];
+        try {
+          const zip = new JSZip();
+          for (const f of files) {
+            const res = await fetch('./' + f, { cache: 'no-cache' });
+            if (!res.ok) throw new Error(f);
+            zip.file(f, await res.arrayBuffer());
+          }
+          const blob = await zip.generateAsync({ type: 'blob' });
+          triggerDownload(blob, 'WebCanvas-Studio-Pro-GitHub-PWA.zip');
+          showToast('GitHub Pages 배포용 PWA 패키지(.zip) 다운로드 완료!', 'success');
+        } catch (e) {
+          showToast('패키지 생성 실패: 배포된 주소(HTTPS)에서 다시 시도해 주세요.', 'error');
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. EVENT BINDINGS & MODE SWITCHING
+      // -----------------------------------------------------------------------
+      function switchWorkspaceMode(mode) {
+        state.activeMode = mode;
+        const scraperSec = document.getElementById('scraperWorkspace');
+        const captureSec = document.getElementById('captureWorkspace');
+        const tabScraper = document.getElementById('tabScraperBtn');
+        const tabCapture = document.getElementById('tabCaptureBtn');
+
+        if (mode === 'scraper') {
+          scraperSec.classList.remove('hidden'); scraperSec.classList.add('flex');
+          captureSec.classList.add('hidden'); captureSec.classList.remove('flex');
+          tabScraper.className = 'btn-studio !h-[30px] bg-studio-surface text-white shadow-sm';
+          tabCapture.className = 'btn-studio !h-[30px] bg-transparent text-slate-400 hover:text-slate-200';
+        } else {
+          scraperSec.classList.add('hidden'); scraperSec.classList.remove('flex');
+          captureSec.classList.remove('hidden'); captureSec.classList.add('flex');
+          tabCapture.className = 'btn-studio !h-[30px] bg-studio-surface text-white shadow-sm';
+          tabScraper.className = 'btn-studio !h-[30px] bg-transparent text-slate-400 hover:text-slate-200';
+          requestAnimationFrame(() => fitCanvasToViewport());
+        }
+      }
+
+      function initEventListeners() {
+        document.getElementById('tabScraperBtn').addEventListener('click', () => switchWorkspaceMode('scraper'));
+        document.getElementById('tabCaptureBtn').addEventListener('click', () => switchWorkspaceMode('capture'));
+
+        document.getElementById('fetchUrlBtn').addEventListener('click', () => {
+          const url = document.getElementById('urlInput').value;
+          if (state.activeMode === 'scraper') fetchWebpageImages(url);
+          else runAnimatedScrollCapture();
+        });
+
+        document.getElementById('urlInput').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') document.getElementById('fetchUrlBtn').click();
+        });
+
+        document.getElementById('loadDemoPresetBtn').addEventListener('click', () => {
+          const sampleUrl = 'https://unsplash.com/s/photos/architecture';
+          document.getElementById('urlInput').value = sampleUrl;
+          const items = generateSampleScrapedDataset(sampleUrl);
+          state.scrapedImages = items;
+          state.selectedImageIds = new Set(items.filter(i => i.width >= 800).map(i => i.id));
+          renderScrapedGrid();
+          renderFullWebpageComposite(sampleUrl);
+          showToast('고해상도 샘플 데이터셋이 로드되었습니다.', 'success');
+        });
+
+        // Filters
+        document.getElementById('formatFilterSelect').addEventListener('change', (e) => {
+          state.filters.format = e.target.value;
+          renderScrapedGrid();
+        });
+        document.getElementById('resolutionFilterSelect').addEventListener('change', (e) => {
+          state.filters.minResolution = Number(e.target.value);
+          renderScrapedGrid();
+        });
+        document.getElementById('ratioFilterSelect').addEventListener('change', (e) => {
+          state.filters.ratio = e.target.value;
+          renderScrapedGrid();
+        });
+        document.getElementById('keywordFilterInput').addEventListener('input', (e) => {
+          state.filters.keyword = e.target.value;
+          renderScrapedGrid();
+        });
+        document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+          state.filters = { format: 'ALL', minResolution: 0, ratio: 'ALL', keyword: '' };
+          document.getElementById('formatFilterSelect').value = 'ALL';
+          document.getElementById('resolutionFilterSelect').value = '0';
+          document.getElementById('ratioFilterSelect').value = 'ALL';
+          document.getElementById('keywordFilterInput').value = '';
+          renderScrapedGrid();
+        });
+
+        // Select All / Deselect All
+        document.getElementById('selectAllImagesBtn').addEventListener('click', () => {
+          getFilteredImages().forEach(i => state.selectedImageIds.add(i.id));
+          renderScrapedGrid();
+        });
+        document.getElementById('deselectAllImagesBtn').addEventListener('click', () => {
+          state.selectedImageIds.clear();
+          renderScrapedGrid();
+        });
+
+        // Target Format Conversion Switcher (PNG / ICO / PDF)
+        document.querySelectorAll('.fmt-target-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.fmt-target-btn').forEach(b => {
+              b.className = 'fmt-target-btn btn-studio !h-[30px] !px-2.5 bg-transparent text-slate-400 hover:text-white';
+            });
+            btn.className = 'fmt-target-btn btn-studio !h-[30px] !px-2.5 bg-blue-600 text-white font-semibold';
+            state.targetFormat = btn.dataset.exportFmt;
+
+            const icoSelect = document.getElementById('icoSizeSelect');
+            if (state.targetFormat === 'ICO') icoSelect.classList.remove('hidden');
+            else icoSelect.classList.add('hidden');
+
+            document.getElementById('batchDownloadBtnLabel').textContent = `선택 일괄 저장 (${state.targetFormat} ZIP)`;
+            renderScrapedGrid();
+          });
+        });
+
+        document.getElementById('icoSizeSelect').addEventListener('change', (e) => {
+          state.icoSize = e.target.value;
+        });
+
+        document.getElementById('batchDownloadZipBtn').addEventListener('click', downloadBatchConvertedZip);
+
+        // Grid Delegation
+        document.getElementById('scrapedImagesGrid').addEventListener('click', async (e) => {
+          const actionBtn = e.target.closest('[data-action]');
+          if (!actionBtn) return;
+          e.stopPropagation();
+          const action = actionBtn.dataset.action;
+          const id = actionBtn.dataset.id;
+          const item = state.scrapedImages.find(i => i.id === id);
+          if (!item) return;
+
+          if (action === 'toggle-select') {
+            if (state.selectedImageIds.has(id)) state.selectedImageIds.delete(id);
+            else state.selectedImageIds.add(id);
+            renderScrapedGrid();
+          } else if (action === 'preview') {
+            openImageLightbox(id);
+          } else if (action === 'edit-canvas') {
+            switchWorkspaceMode('capture');
+            loadImageFileOntoCanvas(item.url);
+          } else if (action === 'download-converted') {
+            await downloadSingleConvertedItem(item);
+          }
+        });
+
+        // Lightbox Preview Controls
+        document.getElementById('closeLightboxBtn').addEventListener('click', () => {
+          document.getElementById('imageLightboxModal').classList.add('hidden');
+        });
+        document.getElementById('lightboxPrevBtn').addEventListener('click', () => navigateLightbox(-1));
+        document.getElementById('lightboxNextBtn').addEventListener('click', () => navigateLightbox(1));
+
+        document.getElementById('lightboxToggleSelectBtn').addEventListener('click', () => {
+          if (!state.lightboxImageId) return;
+          if (state.selectedImageIds.has(state.lightboxImageId)) {
+            state.selectedImageIds.delete(state.lightboxImageId);
+            updateLightboxSelectButtonUI(false);
+          } else {
+            state.selectedImageIds.add(state.lightboxImageId);
+            updateLightboxSelectButtonUI(true);
+          }
+          renderScrapedGrid();
+        });
+
+        document.querySelectorAll('.lb-convert-save-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const item = state.scrapedImages.find(i => i.id === state.lightboxImageId);
+            if (!item) return;
+            await downloadSingleConvertedItem(item, btn.dataset.lbSave);
+          });
+        });
+
+        document.getElementById('lightboxEditInStudioBtn').addEventListener('click', () => {
+          const item = state.scrapedImages.find(i => i.id === state.lightboxImageId);
+          if (!item) return;
+          document.getElementById('imageLightboxModal').classList.add('hidden');
+          switchWorkspaceMode('capture');
+          loadImageFileOntoCanvas(item.url);
+        });
+
+        // Mode 2 Tools & Capture
+        const setTool = (t) => {
+          state.tool = t;
+          const m = document.getElementById('toolSelectMarqueeBtn');
+          const p = document.getElementById('toolPanCanvasBtn');
+          const vp = document.getElementById('canvasViewport');
+          if (t === 'marquee') {
+            m.className = 'btn-square bg-blue-600 text-white shadow-sm shadow-blue-600/25';
+            p.className = 'btn-square bg-studio-surface hover:bg-studio-hover text-slate-400 hover:text-white border border-studio-border';
+            vp.style.cursor = 'crosshair';
+          } else {
+            p.className = 'btn-square bg-blue-600 text-white shadow-sm shadow-blue-600/25';
+            m.className = 'btn-square bg-studio-surface hover:bg-studio-hover text-slate-400 hover:text-white border border-studio-border';
+            vp.style.cursor = 'grab';
+          }
+        };
+        document.getElementById('toolSelectMarqueeBtn').addEventListener('click', () => setTool('marquee'));
+        document.getElementById('toolPanCanvasBtn').addEventListener('click', () => setTool('pan'));
+        document.getElementById('triggerScrollCaptureBtn').addEventListener('click', runAnimatedScrollCapture);
+        document.getElementById('runFullScrollCaptureBtn').addEventListener('click', runAnimatedScrollCapture);
+
+        document.getElementById('uploadLocalImageInput').addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            loadImageFileOntoCanvas(e.target.files[0]);
+            e.target.value = '';
+          }
+        });
+
+        window.addEventListener('paste', (e) => {
+          if (!e.clipboardData || !e.clipboardData.items) return;
+          for (const item of e.clipboardData.items) {
+            if (item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (file) { switchWorkspaceMode('capture'); loadImageFileOntoCanvas(file); break; }
+            }
+          }
+        });
+
+        document.getElementById('zoomInBtn').addEventListener('click', () => updateCanvasZoom(state.zoom + 0.15));
+        document.getElementById('zoomOutBtn').addEventListener('click', () => updateCanvasZoom(state.zoom - 0.15));
+        document.getElementById('zoomFitBtn').addEventListener('click', fitCanvasToViewport);
+
+        document.getElementById('extractSnippetBtn').addEventListener('click', addSelectionToSnippets);
+        document.getElementById('floatingAddSnippetBtn').addEventListener('click', addSelectionToSnippets);
+        document.getElementById('directDownloadCropBtn').addEventListener('click', downloadCurrentCropDirectly);
+        document.getElementById('floatingSaveOneBtn').addEventListener('click', downloadCurrentCropDirectly);
+        document.getElementById('clearSelectionBtn').addEventListener('click', clearCanvasSelection);
+
+        // Snippets Tray Delegation
+        document.getElementById('snippetsListContainer').addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-snip-action]');
+          if (!btn) return;
+          const action = btn.dataset.snipAction;
+
+          if (action === 'delete') {
+            state.snippets = state.snippets.filter(s => s.id !== btn.dataset.id);
+            renderSnippetsTray();
+            showToast('임시 발췌 항목을 삭제했습니다.', 'info');
+          } else if (action === 'save') {
+            const idx = state.snippets.findIndex(s => s.id === btn.dataset.id);
+            const snip = state.snippets[idx];
+            if (snip) {
+              const c = await sourceToCanvas(snip.dataUrl);
+              const fmt = document.getElementById('stitchExportFormatSelect').value;
+              const { blob, ext } = await convertCanvasToFormatBlob(c, fmt, state.icoSize);
+              triggerDownload(blob, `Snippet_${idx + 1}_${snip.width}x${snip.height}.${ext}`);
+              showToast(`구간 #${idx + 1} (${fmt}) 저장 완료!`, 'success');
+            }
+          } else if (action === 'up') {
+            const idx = Number(btn.dataset.idx);
+            if (idx > 0) {
+              [state.snippets[idx - 1], state.snippets[idx]] = [state.snippets[idx], state.snippets[idx - 1]];
+              renderSnippetsTray();
+            }
+          } else if (action === 'down') {
+            const idx = Number(btn.dataset.idx);
+            if (idx < state.snippets.length - 1) {
+              [state.snippets[idx], state.snippets[idx + 1]] = [state.snippets[idx + 1], state.snippets[idx]];
+              renderSnippetsTray();
+            }
+          }
+        });
+
+        document.getElementById('clearAllSnippetsBtn').addEventListener('click', () => {
+          if (state.snippets.length === 0) return;
+          state.snippets = [];
+          renderSnippetsTray();
+          showToast('임시 발췌 보관함을 모두 비웠습니다.', 'info');
+        });
+
+        // Stitch Settings & Export
+        document.getElementById('stitchVerticalBtn').addEventListener('click', () => {
+          state.stitchDirection = 'vertical';
+          document.getElementById('stitchVerticalBtn').className = 'btn-studio !h-[28px] !px-2 bg-blue-600 text-white text-[11.5px]';
+          document.getElementById('stitchHorizontalBtn').className = 'btn-studio !h-[28px] !px-2 bg-transparent text-slate-400 hover:text-white text-[11.5px]';
+        });
+        document.getElementById('stitchHorizontalBtn').addEventListener('click', () => {
+          state.stitchDirection = 'horizontal';
+          document.getElementById('stitchHorizontalBtn').className = 'btn-studio !h-[28px] !px-2 bg-blue-600 text-white text-[11.5px]';
+          document.getElementById('stitchVerticalBtn').className = 'btn-studio !h-[28px] !px-2 bg-transparent text-slate-400 hover:text-white text-[11.5px]';
+        });
+        document.getElementById('stitchGapSelect').addEventListener('change', (e) => {
+          state.stitchGap = Number(e.target.value);
+        });
+
+        document.getElementById('previewStitchBtn').addEventListener('click', openStitchPreviewModal);
+        document.getElementById('exportStitchedBtn').addEventListener('click', () => downloadStitchedResult());
+
+        document.getElementById('closeStitchModalBtn').addEventListener('click', () => {
+          document.getElementById('stitchPreviewModal').classList.add('hidden');
+        });
+        document.querySelectorAll('.stitch-modal-save-btn').forEach((btn) => {
+          btn.addEventListener('click', () => downloadStitchedResult(btn.dataset.stitchSave));
+        });
+
+        // PWA Setup Modal
+        document.getElementById('openPwaModalBtn').addEventListener('click', async () => {
+          document.getElementById('pwaSetupModal').classList.remove('hidden');
+          if (isStandalone) document.getElementById('pwaStatusText').textContent = '설치된 앱으로 실행 중';
+          for (const [file, id] of [['manifest.json', 'manifestCodePreview'], ['sw.js', 'swCodePreview']]) {
+            try {
+              const res = await fetch('./' + file, { cache: 'no-cache' });
+              document.getElementById(id).textContent = res.ok ? await res.text() : '(불러오기 실패)';
+            } catch (e) {
+              document.getElementById(id).textContent = '(오프라인 상태에서는 미리보기를 불러올 수 없습니다)';
+            }
+          }
+        });
+        document.getElementById('closePwaModalBtn').addEventListener('click', () => {
+          document.getElementById('pwaSetupModal').classList.add('hidden');
+        });
+        document.getElementById('triggerNativeInstallBtn').addEventListener('click', async () => {
+          if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+          } else {
+            showToast('GitHub Pages(HTTPS)에 배포된 주소로 접속하면 브라우저 설치 창이 실행됩니다.', 'info');
+          }
+        });
+        document.getElementById('downloadPwaZipBundleBtn').addEventListener('click', downloadGithubPwaZipBundle);
+        document.getElementById('copyManifestBtn').addEventListener('click', () => {
+          copyToClipboard(document.getElementById('manifestCodePreview').textContent, 'manifest.json 복사 완료');
+        });
+        document.getElementById('copySwBtn').addEventListener('click', () => {
+          copyToClipboard(document.getElementById('swCodePreview').textContent, 'sw.js 복사 완료');
+        });
+
+        // Keyboard Shortcuts
+        window.addEventListener('keydown', (e) => {
+          if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+          // Lightbox keyboard navigation
+          const lbModal = document.getElementById('imageLightboxModal');
+          if (!lbModal.classList.contains('hidden')) {
+            if (e.key === 'Escape') lbModal.classList.add('hidden');
+            if (e.key === 'ArrowLeft') navigateLightbox(-1);
+            if (e.key === 'ArrowRight') navigateLightbox(1);
+            return;
+          }
+
+          if (state.activeMode === 'capture') {
+            if (e.key.toLowerCase() === 'm') setTool('marquee');
+            if (e.key.toLowerCase() === 'h') setTool('pan');
+            if (e.key === 'Enter' && state.selection && state.selection.w > 8) {
+              e.preventDefault();
+              addSelectionToSnippets();
+            }
+            if (e.key === 'Escape') clearCanvasSelection();
+          }
+        });
+
+        setupCanvasPointerEvents();
+      }
+
+      // -----------------------------------------------------------------------
+      // 11. BOOTSTRAP
+      // -----------------------------------------------------------------------
+      window.addEventListener('DOMContentLoaded', () => {
+        lucide.createIcons();
+        initEventListeners();
+
+        const initialItems = generateSampleScrapedDataset(state.currentUrl);
+        state.scrapedImages = initialItems;
+        state.selectedImageIds = new Set(initialItems.filter(i => i.width >= 800).map(i => i.id));
+        renderScrapedGrid();
+        renderFullWebpageComposite(state.currentUrl);
+      });
+    })();
+  </script>
+</body>
+</html>

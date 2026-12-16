@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "WebCanvas Studio Pro",
+  "short_name": "WebCanvas",
+  "description": "웹페이지 이미지 추출·PNG/ICO/PDF 변환 및 전체 스크롤 캡처·구간 발췌·이어붙이기 스튜디오",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d0f12",
+  "theme_color": "#0d0f12",
+  "categories": ["productivity", "utilities", "photo"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
