@@ -179,7 +179,6 @@
       100% { stroke-dashoffset: -16; }
     }
     .marquee-rect {
-      animation: marchingAnts 0.6s linear infinite;
     }
 
     .glass-hud {
@@ -418,11 +417,11 @@
           </button>
           <label
             for="uploadLocalImageInput"
-            title="로컬 이미지 불러오기 (또는 Ctrl+V 붙여넣기)"
+            title="이미지 / PDF 불러오기 (또는 Ctrl+V 붙여넣기)"
             class="btn-square bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300"
           >
             <i data-lucide="upload" class="w-4 h-4"></i>
-            <input id="uploadLocalImageInput" type="file" accept="image/*" class="hidden" />
+            <input id="uploadLocalImageInput" type="file" accept="image/*,application/pdf,.pdf" class="hidden" />
           </label>
         </div>
 
@@ -538,19 +537,6 @@
               <line id="gridH2" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
               <rect id="marqueeBorder" x="0" y="0" width="0" height="0" fill="none" stroke="#3b82f6" stroke-width="2" stroke-dasharray="5,3" class="marquee-rect" />
             </svg>
-
-            <!-- Floating Quick-Extract Action Row near Selection -->
-            <div id="floatingCropToolbar" class="hidden absolute z-20 glass-hud border border-blue-500/50 rounded-lg p-1 shadow-2xl toolbar-row">
-              <span id="floatingSizeBadge" class="px-2 py-1 text-[11px] font-mono font-semibold text-blue-300 bg-blue-500/15 rounded">0 × 0</span>
-              <button id="floatingAddSnippetBtn" type="button" class="btn-studio !h-[28px] !px-2.5 bg-blue-600 hover:bg-blue-500 text-white text-[11.5px]">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>발췌 추가</span>
-              </button>
-              <button id="floatingSaveOneBtn" type="button" class="btn-studio !h-[28px] !px-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[11.5px]">
-                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                <span>개별 저장</span>
-              </button>
-            </div>
           </div>
         </div>
 
@@ -1684,6 +1670,76 @@
         }
       }
 
+
+      // ---- PDF Loader (pdf.js, loaded on demand) ----
+      const PDFJS_VER = '3.11.174';
+      let pdfjsPromise = null;
+      function loadPdfJs() {
+        if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+        if (pdfjsPromise) return pdfjsPromise;
+        pdfjsPromise = new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VER}/pdf.min.js`;
+          sc.onload = () => {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VER}/pdf.worker.min.js`;
+            resolve(window.pdfjsLib);
+          };
+          sc.onerror = () => { pdfjsPromise = null; reject(new Error('pdf.js 로드 실패')); };
+          document.head.appendChild(sc);
+        });
+        return pdfjsPromise;
+      }
+
+      function isPdfFile(f) {
+        return f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+      }
+
+      async function loadPdfFileOntoCanvas(file) {
+        try {
+          showToast('PDF 불러오는 중...', 'info');
+          const pdfjs = await loadPdfJs();
+          const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+          const MAX_H = 30000, GAP = 16;
+          let scale = 1.5;
+          const pages = [];
+          for (let i = 1; i <= doc.numPages; i++) pages.push(await doc.getPage(i));
+          const sizeAt = (sc) => {
+            const vps = pages.map(pg => pg.getViewport({ scale: sc }));
+            return { vps, w: Math.max(...vps.map(v => v.width)), h: vps.reduce((a, v) => a + v.height, 0) + GAP * (vps.length - 1) };
+          };
+          let dim = sizeAt(scale);
+          if (dim.h > MAX_H) { scale = scale * MAX_H / dim.h; dim = sizeAt(scale); }
+          editorCanvas.width = Math.ceil(dim.w);
+          editorCanvas.height = Math.ceil(dim.h);
+          editorCtx.fillStyle = '#6b7280';
+          editorCtx.fillRect(0, 0, editorCanvas.width, editorCanvas.height);
+          let y = 0;
+          for (let i = 0; i < pages.length; i++) {
+            const vp = dim.vps[i];
+            const pc = document.createElement('canvas');
+            pc.width = Math.ceil(vp.width); pc.height = Math.ceil(vp.height);
+            const pctx = pc.getContext('2d');
+            pctx.fillStyle = '#ffffff';
+            pctx.fillRect(0, 0, pc.width, pc.height);
+            await pages[i].render({ canvasContext: pctx, viewport: vp }).promise;
+            editorCtx.drawImage(pc, Math.round((editorCanvas.width - pc.width) / 2), Math.round(y));
+            y += vp.height + GAP;
+          }
+          clearCanvasSelection();
+          fitCanvasToViewport();
+          document.getElementById('canvasDimensionInfo').textContent = `${editorCanvas.width} × ${editorCanvas.height} px`;
+          showToast(`PDF ${doc.numPages}페이지 로드 완료`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('PDF를 불러오지 못했습니다. (인터넷 연결 또는 파일 확인)', 'error');
+        }
+      }
+
+      function loadLocalFileOntoCanvas(file) {
+        if (isPdfFile(file)) loadPdfFileOntoCanvas(file);
+        else loadImageFileOntoCanvas(file);
+      }
+
       function updateCanvasZoom(newZoom) {
         state.zoom = Math.max(0.15, Math.min(2.5, Number(newZoom.toFixed(2))));
         const stage = document.getElementById('canvasStage');
@@ -1707,7 +1763,6 @@
       function clearCanvasSelection() {
         state.selection = null;
         document.getElementById('marqueeOverlay').classList.add('hidden');
-        document.getElementById('floatingCropToolbar').classList.add('hidden');
         document.getElementById('extractSnippetBtn').disabled = true;
         document.getElementById('directDownloadCropBtn').disabled = true;
         document.getElementById('clearSelectionBtn').disabled = true;
@@ -1718,10 +1773,8 @@
       function updateMarqueeVisuals() {
         const sel = state.selection;
         const overlay = document.getElementById('marqueeOverlay');
-        const floatBar = document.getElementById('floatingCropToolbar');
         if (!sel || sel.w < 4 || sel.h < 4) {
           overlay.classList.add('hidden');
-          floatBar.classList.add('hidden');
           return;
         }
         overlay.classList.remove('hidden');
@@ -1749,13 +1802,7 @@
 
         document.getElementById('hudCoords').textContent = `${Math.round(sel.x)}, ${Math.round(sel.y)}`;
         document.getElementById('hudDims').textContent = `${Math.round(sel.w)} × ${Math.round(sel.h)} px`;
-        document.getElementById('floatingSizeBadge').textContent = `${Math.round(sel.w)} × ${Math.round(sel.h)}`;
 
-        floatBar.classList.remove('hidden');
-        const leftPx = Math.max(8, Math.min(editorCanvas.width * state.zoom - 240, sel.x * state.zoom));
-        const topPx = (sel.y + sel.h) * state.zoom + 8;
-        floatBar.style.left = `${leftPx}px`;
-        floatBar.style.top = `${Math.min(editorCanvas.height * state.zoom - 44, topPx)}px`;
 
         document.getElementById('extractSnippetBtn').disabled = false;
         document.getElementById('directDownloadCropBtn').disabled = false;
@@ -1773,7 +1820,6 @@
         };
 
         const down = (cx, cy, target) => {
-          if (target.closest('#floatingCropToolbar')) return;
           if (state.tool === 'pan') {
             state.isDragging = true;
             state.panStart = { x: cx, y: cy, scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop };
@@ -1815,7 +1861,7 @@
         window.addEventListener('mouseup', up);
 
         viewport.addEventListener('touchstart', (e) => {
-          if (e.touches.length === 1 && !e.target.closest('#floatingCropToolbar')) {
+          if (e.touches.length === 1) {
             e.preventDefault();
             down(e.touches[0].clientX, e.touches[0].clientY, e.target);
           }
@@ -2201,7 +2247,7 @@
 
         document.getElementById('uploadLocalImageInput').addEventListener('change', (e) => {
           if (e.target.files && e.target.files[0]) {
-            loadImageFileOntoCanvas(e.target.files[0]);
+            loadLocalFileOntoCanvas(e.target.files[0]);
             e.target.value = '';
           }
         });
@@ -2209,9 +2255,9 @@
         window.addEventListener('paste', (e) => {
           if (!e.clipboardData || !e.clipboardData.items) return;
           for (const item of e.clipboardData.items) {
-            if (item.type.startsWith('image/')) {
+            if (item.type.startsWith('image/') || item.type === 'application/pdf') {
               const file = item.getAsFile();
-              if (file) { switchWorkspaceMode('capture'); loadImageFileOntoCanvas(file); break; }
+              if (file) { switchWorkspaceMode('capture'); loadLocalFileOntoCanvas(file); break; }
             }
           }
         });
@@ -2221,9 +2267,7 @@
         document.getElementById('zoomFitBtn').addEventListener('click', fitCanvasToViewport);
 
         document.getElementById('extractSnippetBtn').addEventListener('click', addSelectionToSnippets);
-        document.getElementById('floatingAddSnippetBtn').addEventListener('click', addSelectionToSnippets);
         document.getElementById('directDownloadCropBtn').addEventListener('click', downloadCurrentCropDirectly);
-        document.getElementById('floatingSaveOneBtn').addEventListener('click', downloadCurrentCropDirectly);
         document.getElementById('clearSelectionBtn').addEventListener('click', clearCanvasSelection);
 
         // Snippets Tray Delegation
